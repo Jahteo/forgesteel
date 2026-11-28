@@ -32,6 +32,7 @@ Merges 218 upstream commits into the fork. Upstream reworked the encounter group
 - `src/logic/encounter-logic.test.ts` — tests for the two new helpers
 - `package.json` / `package-lock.json` — took upstream dependencies; kept fork's `claude-screenshot-for-pr` / `claude-record-demo-for-pr` scripts plus `tsx` and `@playwright/test`; dropped unused `puppeteer`; added `@types/node` (needed by the fork's `vite.config.ts`, previously pulled in transitively)
 - `.gitignore` — kept both sides' entries
+- Merged `main` after [#16](https://github.com/jahteo/forgesteel/pull/16) (backup/restore): ported its wiring onto upstream's structure — `importSession` moved to `src/hooks/use-session-actions.ts` (using `UpdateLogic.updateSession`), the Backup page route and session page props to `src/components/main/app-routes.tsx`, and the Backup page styles to upstream's theme tokens
 
 **Screenshots:**
 
@@ -40,6 +41,42 @@ Merges 218 upstream commits into the fork. Upstream reworked the encounter group
 | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/festive-maxwell-i3mo26/screenshots/before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/festive-maxwell-i3mo26/screenshots/after.png) |
 
 **Upstream PR notes:** The sync itself is fork-only. The two bug fixes (captain clean-up in the `…` menu path, missing `props.onChange` for hero-controlled monsters) and the `EncounterLogic` helpers are good upstream candidates on their own; the one-click toggle could follow as a small optional "quick defeat" PR.
+
+### Backup / restore everything, and session export / import
+
+**PR:** [#16](https://github.com/jahteo/forgesteel/pull/16) — `claude/data-export-import`
+
+Makes the **Backup page** the one place to back up and restore: it now has **Export Everything / Import Everything** (heroes, homebrew sourcebooks, the director session, settings and hidden sourcebooks in one `.ds-backup` file), **Export Session / Import Session** (the running session, with live encounter state, as a `.ds-session` file), and the existing per-hero / per-sourcebook downloads — plus the normal header and footer. After **Export Everything**, and before confirming **Import Everything**, a collapsible tree shows exactly what the backup contains (heroes by party folder, each homebrew sourcebook's contents, the session's encounters/montages/counters, and settings). **Settings → Backup and Restore** has the Export/Import Everything buttons for quick access and a link to the Backup page; the session page's **Save / Load** menu has the session export/import. Previously there was no way to back up a session, and the Backup page only saved heroes and sourcebooks one file at a time.
+
+**How to test:**
+1. Run `npx vite --host` and open http://localhost:5173
+2. Open **Settings** (footer) → **Backup and Restore** → **Export Everything** — a `Forge Steel Backup <date>.ds-backup` file downloads. Click **Open the Backup Page for more options** — Settings closes and the Backup page opens (also reachable from the welcome page's menu → **Backup**)
+3. On the Backup page, change or delete something (e.g. delete a hero first), then **Import Everything...** and pick the file — a summary shows the backup's date and contents; **Replace My Data** → confirm, and the app reloads with the backed-up data
+4. Start an encounter and change something (e.g. malice); on the Backup page (or the session page's **Save / Load**) **Export Session**, finish the encounter, then **Import Session...** → **Replace Session** → confirm — the encounter is back as it was
+
+**Files changed:**
+- `src/logic/backup-logic.ts` *(new)* — builds, checks, summarises, outlines (as a tree) and restores backups through `DataService` (so it works with local storage and Warehouse/Patreon cloud storage, fetching full heroes where cloud storage only lists summaries); parses session files. Connection settings (which hold access tokens) are deliberately left out of backups
+- `src/logic/backup-logic.test.ts` *(new)* — 19 unit tests, including a backup → restore round trip, the contents tree,, full heroes from cloud storage, and rejection of wrong/damaged/newer files
+- `src/components/panels/backup/backup-restore-panel.tsx` *(new)* — Export/Import Everything UI, shared by the Backup page and Settings
+- `src/components/panels/backup/backup-contents-tree.tsx` *(new)* — the collapsible tree of a backup's contents, shown after export and before import
+- `src/components/panels/backup/session-file-panel.tsx` *(new)* — Export/Import Session UI, shared by the Backup page and the session page
+- `src/components/pages/backup/backup-page.tsx` / `.scss` — Backup page rebuilt around those panels, with header, footer, and phone layout
+- `src/components/modals/settings/settings-modal.tsx` — **Backup and Restore** section (quick buttons + link to the Backup page)
+- `src/components/pages/session/director/session-director-page.tsx` — **Save / Load** header menu
+- `src/components/main/main.tsx` — `importSession`; Backup page route gets the data service, connection settings and footer
+- `src/components/panels/app-footer/app-footer.tsx` — allows `'backup'` as a footer page
+
+**Screenshots:**
+
+| Before | After |
+|--------|-------|
+| ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/data-export-import/screenshots/backup-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/data-export-import/screenshots/backup-after.png) |
+
+Contents tree after exporting (left) and before importing (right):
+
+![Backup contents tree](https://raw.githubusercontent.com/jahteo/forgesteel/claude/data-export-import/screenshots/backup-tree.png)
+
+**Upstream PR notes:** Good upstream candidate — upstream has no session export or whole-app backup either. When merging into the upstream sync (#14), `main.tsx` needs `UpdateLogic.updateSession` instead of `SessionUpdateLogic.updateSession` (upstream centralised its update logic) and the Backup page route moves to upstream's `app-routes.tsx`; `backup-logic.ts` and the two panels don't depend on the update modules.
 
 ### Multi-branch GitHub Pages preview deployments
 

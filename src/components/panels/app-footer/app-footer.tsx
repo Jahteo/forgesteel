@@ -25,7 +25,7 @@ export interface FooterParams {
 }
 
 interface Props {
-	page: 'welcome' | 'heroes' | 'library' | 'session' | 'player-view' | 'clocktower';
+	page: 'welcome' | 'heroes' | 'library' | 'session' | 'player-view' | 'clocktower' | 'backup';
 	hero: Hero | null;
 	params: FooterParams;
 }

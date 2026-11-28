@@ -44,7 +44,7 @@ export const AppRoutes = (props: Props) => {
 	const directorSourcebooks = useDirectorSourcebooks();
 	const homebrewSourcebooks = useHomebrewSourcebooks();
 
-	const { persistHero, persistHomebrewSourcebook, persistConnectionSettings } = props.persistence;
+	const { persistHero, persistHomebrewSourcebook, persistConnectionSettings, dataService } = props.persistence;
 	const {
 		createLibraryElement,
 		moveLibraryElement,
@@ -88,7 +88,8 @@ export const AppRoutes = (props: Props) => {
 		updateNegotiation,
 		updateMap,
 		updateCounter,
-		finishSessionElement
+		finishSessionElement,
+		importSession
 	} = props.sessionActions;
 	const {
 		onSelectLibraryElement,
@@ -276,6 +277,7 @@ export const AppRoutes = (props: Props) => {
 									updateMap={updateMap}
 									updateCounter={updateCounter}
 									finishSessionElement={finishSessionElement}
+									importSession={importSession}
 									showEncounterTools={showEncounterTools}
 								/>
 							}
@@ -302,7 +304,15 @@ export const AppRoutes = (props: Props) => {
 					/>
 					<Route
 						path='backup'
-						element={<BackupPage homebrewSourcebooks={homebrewSourcebooks} />}
+						element={
+							<BackupPage
+								homebrewSourcebooks={homebrewSourcebooks}
+								dataService={dataService}
+								connectionSettings={connectionSettings}
+								params={footerParams}
+								importSession={importSession}
+							/>
+						}
 					/>
 					<Route
 						path='transfer'
