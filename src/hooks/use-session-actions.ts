@@ -7,6 +7,7 @@ import { Negotiation } from '@/models/negotiation';
 import { Session } from '@/models/session';
 import { SessionLogic } from '@/logic/session-logic';
 import { TacticalMap } from '@/models/tactical-map';
+import { UpdateLogic } from '@/logic/update/update-logic';
 import { Utils } from '@/utils/utils';
 import { useNavigation } from '@/hooks/use-navigation';
 
@@ -151,6 +152,16 @@ export const useSessionActions = (props: Props) => {
 		return options.length > 0 ? options[0].id : null;
 	};
 
+	// Replaces the whole session with one loaded from a file; returns the ID of the item to show
+	const importSession = (imported: Session) => {
+		const copy = Utils.copy(imported);
+		UpdateLogic.updateSession(copy);
+		persistSession(copy);
+
+		const options = AdventureLogic.getContentOptions(copy);
+		return options.length > 0 ? options[0].id : null;
+	};
+
 	return {
 		startEncounter,
 		startMontage,
@@ -162,6 +173,7 @@ export const useSessionActions = (props: Props) => {
 		updateNegotiation,
 		updateMap,
 		updateCounter,
-		finishSessionElement
+		finishSessionElement,
+		importSession
 	};
 };
