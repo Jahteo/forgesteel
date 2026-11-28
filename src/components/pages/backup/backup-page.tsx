@@ -79,7 +79,7 @@ export const BackupPage = (props: Props) => {
 							: null
 					}
 				</div>
-				<AppFooter page='backup' params={props.params} />
+				<AppFooter page='backup' hero={null} params={props.params} />
 			</div>
 		</ErrorBoundary>
 	);

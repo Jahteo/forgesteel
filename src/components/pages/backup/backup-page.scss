@@ -5,7 +5,7 @@
 
 	.backup-page-content {
 		flex: 1 1 0;
-		background-color: rgb(230, 230, 230);
+		background-color: var(--fs-canvas);
 		padding: 30px 50px;
 		display: flex;
 		flex-direction: column;
@@ -19,7 +19,8 @@
 			margin-bottom: 20px;
 
 			.backup-section {
-				background-color: rgb(255, 255, 255);
+				background-color: var(--fs-surface-raised);
+				box-shadow: var(--fs-shadow-raised);
 				border-radius: 10px;
 				padding: 0 20px 20px 20px;
 			}
@@ -27,7 +28,7 @@
 
 		.backup-page-items {
 			display: grid;
-			grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+			grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
 			gap: 10px;
 		}
 	}
@@ -41,20 +42,6 @@
 			.backup-page-sections,
 			.backup-page-items {
 				grid-template-columns: 1fr;
-			}
-		}
-	}
-}
-
-html[data-theme="dark"] {
-	.backup-page {
-		.backup-page-content {
-			background-color: rgb(55, 55, 55);
-
-			.backup-page-sections {
-				.backup-section {
-					background-color: rgb(40, 40, 40);
-				}
 			}
 		}
 	}
