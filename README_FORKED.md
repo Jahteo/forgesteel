@@ -11,6 +11,22 @@ After merging to `main`, the app is automatically deployed to GitHub Pages:
 
 ## Changes
 
+### Keep branch previews when deploying the live site
+
+**PR:** *(pending)* — `claude/keep-branch-previews`
+
+Every deploy of `main` to GitHub Pages replaced the whole `gh-pages` branch, deleting every branch preview under `preview/<branch-slug>/` — so preview links in open PRs broke whenever anything was merged. The `main` deploy now keeps the other files on `gh-pages` (`keep_files: true`), so previews survive until their branch is deleted.
+
+**How to test:**
+1. After this is merged, push to any non-`main` branch and wait for its `Fork — Branch Preview Deploy` run
+2. Merge something into `main` (or re-run the `Deploy to GitHub Pages` workflow)
+3. The branch's preview at `https://jahteo.github.io/forgesteel/preview/<branch-slug>/` still loads
+
+**Files changed:**
+- `.github/workflows/github-pages.yml` — `keep_files: true` on the deploy step
+
+**Upstream PR notes:** Fork-only (the preview deployments are fork-specific); never upstream. Side effect: old hashed build files from earlier `main` deploys also stay on `gh-pages`; they're unused and small, but could be pruned occasionally if the branch grows large.
+
 ### Sync with upstream (andyaiken/forgesteel `main` @ `3c6b4ab`)
 
 **PR:** [#14](https://github.com/jahteo/forgesteel/pull/14) — `claude/festive-maxwell-i3mo26`
