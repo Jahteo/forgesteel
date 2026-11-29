@@ -1,0 +1,1 @@
+import{i as e}from"./rolldown-runtime-COiEfhsA.js";import{Ci as t}from"./hooks-vYzPK__f.js";var n=e(t(),1),r=e=>{(0,n.useEffect)(()=>{let t=document?.title||`Forge Steel`;return document&&document.title!==e&&(document.title=`Forge Steel - ${e}`),()=>{document.title=t||`Forge Steel`}},[e])};export{r as t};
