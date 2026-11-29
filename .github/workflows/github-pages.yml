@@ -39,3 +39,7 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
+          # Keep everything else on gh-pages - in particular the branch previews under
+          # preview/<branch-slug>/, which fork-branch-previews.yml deploys and removes.
+          # Without this, every deploy of main replaces the whole branch and deletes them.
+          keep_files: true
