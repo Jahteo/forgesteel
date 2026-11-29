@@ -13,7 +13,7 @@ After merging to `main`, the app is automatically deployed to GitHub Pages:
 
 ### Keep branch previews when deploying the live site
 
-**PR:** *(pending)* — `claude/keep-branch-previews`
+**PR:** [#18](https://github.com/jahteo/forgesteel/pull/18) — `claude/keep-branch-previews`
 
 Every deploy of `main` to GitHub Pages replaced the whole `gh-pages` branch, deleting every branch preview under `preview/<branch-slug>/` — so preview links in open PRs broke whenever anything was merged. The `main` deploy now keeps the other files on `gh-pages` (`keep_files: true`), so previews survive until their branch is deleted.
 
