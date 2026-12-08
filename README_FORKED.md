@@ -19,7 +19,7 @@ Keeps the fork in step with upstream. Updated by a weekly sync job, which keeps 
 
 #### 2026-12-08 round: `3c6b4ab..c62266c` (3 commits)
 
-**PR:** [#SYNC_PR](https://github.com/jahteo/forgesteel/pull/SYNC_PR) — `claude/upstream-sync-2026-12-08`
+**PR:** [#19](https://github.com/jahteo/forgesteel/pull/19) — `claude/upstream-sync-2026-12-08`
 
 Notable upstream changes:
 - **Illustrated tactical maps** (`c62266c`): maps are now drawn on a canvas with floors, walls, doors and light sources (new `map-canvas` and `map-light` components, a lighting edit mode, and a model and update-logic change for lights)
