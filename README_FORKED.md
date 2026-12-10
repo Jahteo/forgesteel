@@ -11,7 +11,36 @@ After merging to `main`, the app is automatically deployed to GitHub Pages:
 
 ## Changes
 
-### Sync with upstream (andyaiken/forgesteel `main` @ `3c6b4ab`)
+### Sync with upstream (andyaiken/forgesteel `main` @ `c62266c`)
+
+Keeps the fork in step with upstream. Updated by a weekly sync job, which keeps only one sync PR open at a time.
+
+**Currently synced to:** upstream `c62266c` ("Add illustrated maps"), on 2026-12-08.
+
+#### 2026-12-08 round: `3c6b4ab..c62266c` (3 commits)
+
+**PR:** [#19](https://github.com/jahteo/forgesteel/pull/19) — `claude/upstream-sync-2026-12-08`
+
+Notable upstream changes:
+- **Illustrated tactical maps** (`c62266c`): maps are now drawn on a canvas with floors, walls, doors and light sources (new `map-canvas` and `map-light` components, a lighting edit mode, and a model and update-logic change for lights)
+- **UX refresh** (`a764c27`): new colour tokens and a lighter theme across most panels. In a running encounter the sidebar now starts hidden on tablets and opens as a drawer on phones, and the Add buttons become icon-only on phones. Heroes made from pregens get their primary characteristics inferred
+- **Dependencies and data** (`6008853`): updated dependencies (Vite 8.4, `@stylistic/eslint-plugin` 6, with the matching lint-rule change); a new "for companion" feature type, so the spark beastheart's companion gets its damage immunities; rules-text fixes to classes, monsters, terrain and the Age of Secrets sourcebook
+
+Conflicts and how they were resolved:
+- `package.json`: took upstream's versions; kept the fork's `claude-screenshot-for-pr` and `claude-record-demo-for-pr` scripts and the `tsx`, `@types/node` and `@playwright/test` dev dependencies (`@playwright/test` raised to `^1.65.1` to match upstream's `playwright`)
+- `package-lock.json`: took upstream's lockfile, then regenerated it with `npm install`
+- Auto-merged without conflicts: `vite.config.ts` (the fork's `GITHUB_PAGES` base path kept alongside upstream's new chunking option) and `encounter-run-panel.tsx` (the fork's minion-squad defeat wiring kept alongside upstream's phone and tablet sidebar changes)
+- Overlap: upstream's phone layout for running encounters overlaps the fork's open PR [#15](https://github.com/jahteo/forgesteel/pull/15) (phone layouts), which will need to merge against it
+
+**Screenshots:**
+
+| | Before | After |
+|---|--------|-------|
+| Session director, encounter running | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-08-director-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-08-director-after.png) |
+| Library: tactical map | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-08-map-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-08-map-after.png) |
+| Hero | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-08-hero-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-08-hero-after.png) |
+
+#### Earlier round: `3c6b4ab` (218 commits)
 
 **PR:** [#14](https://github.com/jahteo/forgesteel/pull/14) — `claude/festive-maxwell-i3mo26`
 
