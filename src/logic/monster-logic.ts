@@ -1,4 +1,5 @@
 import { AbilityDistanceType } from '@/enums/ability-distance-type';
+import { CaptainLogic } from '@/logic/captain-logic';
 import { Characteristic } from '@/enums/characteristic';
 import { Collections } from '@/utils/collections';
 import { ConditionType } from '@/enums/condition-type';
@@ -296,11 +297,13 @@ Your companion gains all the benefits of your kit, with the following exceptions
 		return [ ...simplified, ...toAdd ];
 	};
 
-	static matches = (monster: Monster, filter: MonsterFilter) => {
+	static matches = (monster: Monster, filter: MonsterFilter, group?: MonsterGroup) => {
 		if (filter.name) {
 			const tokens = filter.name.toLowerCase().split(' ');
-			const monsterName = MonsterLogic.getMonsterName(monster);
-			if (!tokens.every(token => monsterName.toLowerCase().includes(token))) {
+			const monsterName = MonsterLogic.getMonsterName(monster).toLowerCase();
+			const keywords = monster.keywords.map(k => k.toLowerCase());
+			const groupName = group ? group.name.toLowerCase() : '';
+			if (!tokens.every(token => monsterName.includes(token) || groupName.includes(token) || keywords.some(k => k.includes(token)))) {
 				return false;
 			}
 		}
@@ -525,8 +528,21 @@ Your companion gains all the benefits of your kit, with the following exceptions
 		return str;
 	};
 
+	// A minion's Stamina as a member of the given squad, including its captain bonus if the squad has a captain
+	static getMinionStamina = (slot: EncounterSlot, monster: Monster) => {
+		let stamina = MonsterLogic.getStamina(monster);
+		if (slot.state.captainID) {
+			stamina += CaptainLogic.getStaminaBonus(monster);
+		}
+		return stamina;
+	};
+
+	static getMinionSquadStamina = (slot: EncounterSlot) => {
+		return Collections.sum(slot.monsters, m => MonsterLogic.getMinionStamina(slot, m));
+	};
+
 	static getMinionStaminaDescription = (slot: EncounterSlot) => {
-		const max = Collections.sum(slot.monsters, m => MonsterLogic.getStamina(m));
+		const max = MonsterLogic.getMinionSquadStamina(slot);
 
 		let str = `${max}`;
 		if (slot.state.staminaDamage > 0) {
@@ -540,12 +556,12 @@ Your companion gains all the benefits of your kit, with the following exceptions
 	};
 
 	static getExpectedMinionCount = (slot: EncounterSlot) => {
-		const staminaPerMinion = Collections.mean(slot.monsters, m => MonsterLogic.getStamina(m));
+		const staminaPerMinion = Collections.mean(slot.monsters, m => MonsterLogic.getMinionStamina(slot, m));
 		if (staminaPerMinion <= 0) {
 			return slot.monsters.length;
 		}
 
-		const staminaRemaining = Collections.sum(slot.monsters, m => MonsterLogic.getStamina(m)) - slot.state.staminaDamage;
+		const staminaRemaining = MonsterLogic.getMinionSquadStamina(slot) - slot.state.staminaDamage;
 		return Math.max(Math.ceil(staminaRemaining / staminaPerMinion), 0);
 	};
 
@@ -881,9 +897,10 @@ Your companion gains all the benefits of your kit, with the following exceptions
 		target.freeStrikeDamage = Collections.draw(source.map(m => m.freeStrikeDamage));
 
 		if (target.role.organization === MonsterOrganizationType.Minion) {
-			target.withCaptain = Collections.draw(source.map(m => m.withCaptain).filter(v => !!v));
+			const withCaptain = Collections.draw(source.map(m => m.withCaptain).filter(v => !!v));
+			target.withCaptain = withCaptain ? Utils.copy(withCaptain) : null;
 		} else {
-			target.withCaptain = '';
+			target.withCaptain = null;
 		}
 
 		const keywordMap: { keyword: string, count: number }[] = [];

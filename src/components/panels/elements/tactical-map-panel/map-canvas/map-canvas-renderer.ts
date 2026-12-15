@@ -1,6 +1,8 @@
-import { MapBoundaries, MapLight, MapTile, MapWall, MapWallTexture, TacticalMap } from '@/models/tactical-map';
+import { LightFromLevel, TacticalMapLogic } from '@/logic/tactical-map-logic';
+import { MapBoundaries, MapFurniture, MapLight, MapSticker, MapTile, MapWall, MapWallTexture, TacticalMap } from '@/models/tactical-map';
+import { drawFurnitureArt, isFlatFurniture } from '@/components/panels/elements/tactical-map-panel/map-canvas/map-furniture-art';
 import { TacticalMapDisplayType } from '@/enums/tactical-map-display-type';
-import { TacticalMapLogic } from '@/logic/tactical-map-logic';
+import { drawStickerArt } from '@/components/panels/elements/tactical-map-panel/map-canvas/map-sticker-art';
 
 // #region Helpers
 
@@ -48,8 +50,9 @@ export class MapCanvasRenderer {
 	private readonly width: number;
 	private readonly height: number;
 	private readonly detailed: boolean;
+	private readonly otherLights: LightFromLevel[];
 
-	constructor(ctx: CanvasRenderingContext2D, map: TacticalMap, bounds: MapBoundaries, size: number, display: TacticalMapDisplayType) {
+	constructor(ctx: CanvasRenderingContext2D, map: TacticalMap, bounds: MapBoundaries, size: number, display: TacticalMapDisplayType, otherLights: LightFromLevel[] = []) {
 		this.ctx = ctx;
 		this.map = map;
 		this.bounds = bounds;
@@ -58,6 +61,7 @@ export class MapCanvasRenderer {
 		this.width = (bounds.maxX - bounds.minX + 1) * size;
 		this.height = (bounds.maxY - bounds.minY + 1) * size;
 		this.detailed = size >= 16;
+		this.otherLights = otherLights;
 	}
 
 	private px = (x: number) => (x - this.bounds.minX) * this.size;
@@ -71,20 +75,91 @@ export class MapCanvasRenderer {
 		return this.map.items.filter(i => i.type === 'wall');
 	}
 
+	private get furniture() {
+		return this.map.items.filter(i => i.type === 'furniture');
+	}
+
 	private get lights() {
 		return this.map.items.filter(i => i.type === 'light');
 	}
 
+	// Lighting is the only thing that animates, so for flickering lights everything beneath it is painted once and cached
+	private baseSnapshot: HTMLCanvasElement | null = null;
+	private darkBase: HTMLCanvasElement | null = null;
+	private frameLayer: { layer: HTMLCanvasElement, lctx: CanvasRenderingContext2D } | null = null;
+	private lightGeometry: { light: MapLight, centre: Point, radius: number, polygon: Point[], phase: number }[] | null = null;
+	private floorPath: Path2D | null = null;
+	// The colour that light from other levels leaves on the floor; it doesn't flicker, so it's painted once
+	private bloomFromOtherLevels: HTMLCanvasElement | null = null;
+
+	get hasFlicker() {
+		return this.lights.some(l => !!l.flicker);
+	}
+
 	render = () => {
+		this.paintBase();
+		this.drawLighting(0);
+	};
+
+	prepareFrames = () => {
+		this.paintBase();
+		const canvas = this.ctx.canvas;
+		const snapshot = document.createElement('canvas');
+		snapshot.width = canvas.width;
+		snapshot.height = canvas.height;
+		snapshot.getContext('2d')!.drawImage(canvas, 0, 0);
+		this.baseSnapshot = snapshot;
+	};
+
+	// Seconds since the animation started
+	frame = (time: number) => {
+		if (!this.baseSnapshot) {
+			this.prepareFrames();
+		}
+		const ctx = this.ctx;
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+		ctx.drawImage(this.baseSnapshot!, 0, 0);
+		ctx.restore();
+		this.drawLighting(time);
+	};
+
+	private paintBase = () => {
 		const ctx = this.ctx;
 		ctx.clearRect(0, 0, this.width, this.height);
 
 		this.tiles.forEach(this.drawFloor);
+		this.map.items.filter(i => i.type === 'sticker').forEach(this.drawSticker);
+		this.furniture.filter(f => isFlatFurniture(f.kind)).forEach(this.drawFurniture);
+		this.furniture.filter(f => !isFlatFurniture(f.kind)).forEach(this.drawFurniture);
 		if (this.detailed) {
 			this.drawWallOcclusion();
 		}
 		this.walls.forEach(this.drawWall);
-		this.drawLighting();
+	};
+
+	private drawFurniture = (item: MapFurniture) => {
+		const ctx = this.ctx;
+		const w = item.dimensions.width;
+		const h = item.dimensions.height;
+		ctx.save();
+		ctx.translate(this.px(item.position.x + (w / 2)), this.py(item.position.y + (h / 2)));
+		ctx.rotate((item.rotation * Math.PI) / 180);
+		ctx.scale(this.size, this.size);
+		const quarterTurn = (item.rotation % 180) !== 0;
+		drawFurnitureArt(ctx, item.kind, quarterTurn ? h : w, quarterTurn ? w : h, item.seed, item.color);
+		ctx.restore();
+	};
+
+	private drawSticker = (sticker: MapSticker) => {
+		const ctx = this.ctx;
+		ctx.save();
+		ctx.translate(this.px(sticker.position.x), this.py(sticker.position.y));
+		ctx.rotate((sticker.rotation * Math.PI) / 180);
+		ctx.scale(sticker.size * this.size, sticker.size * this.size);
+		drawStickerArt(ctx, sticker.kind, sticker.seed, sticker.color);
+		ctx.restore();
 	};
 
 	// #region Floors
@@ -154,14 +229,56 @@ export class MapCanvasRenderer {
 			case 'dirt':
 				this.drawDirt(tile, path, base);
 				break;
+			case 'mud':
+				this.drawMud(tile, path, base);
+				break;
+			case 'sand':
+				this.drawSand(tile, path, base);
+				break;
+			case 'brick':
+				this.drawBrickwork(tile, path, base);
+				break;
+			case 'lava':
+				this.drawLava(tile, path, base);
+				break;
 			case 'grass':
 				this.drawGrass(tile, path, base);
+				break;
+			case 'undergrowth':
+				this.drawUndergrowth(tile, path, base);
 				break;
 			case 'snow':
 				this.drawSnow(tile, path, base);
 				break;
 			case 'metal':
 				this.drawMetalDeck(tile, path, base);
+				break;
+			case 'cobblestone':
+				this.drawCobblestones(tile, path, base);
+				break;
+			case 'marble':
+				this.drawMarble(tile, path, base);
+				break;
+			case 'ice':
+				this.drawIce(tile, path, base);
+				break;
+			case 'grating':
+				this.drawGrating(tile, path, base);
+				break;
+			case 'gravel':
+				this.drawGravel(tile, path, base);
+				break;
+			case 'acid':
+				this.drawAcid(tile, path, base);
+				break;
+			case 'straw':
+				this.drawStraw(tile, path, base);
+				break;
+			case 'crops':
+				this.drawCrops(tile, path, base);
+				break;
+			case 'chasm':
+				this.drawChasm(tile, path, base);
 				break;
 			default:
 				// Grout, then stones
@@ -176,13 +293,27 @@ export class MapCanvasRenderer {
 
 	private static readonly textureColors: Record<string, RGB> = {
 		flagstone: { r: 88, g: 78, b: 66 },
+		brick: { r: 132, g: 66, b: 48 },
 		wood: { r: 116, g: 80, b: 50 },
 		cave: { r: 76, g: 70, b: 62 },
 		water: { r: 24, g: 58, b: 70 },
 		dirt: { r: 104, g: 80, b: 56 },
+		mud: { r: 73, g: 59, b: 43 },
+		sand: { r: 190, g: 157, b: 91 },
 		grass: { r: 66, g: 96, b: 44 },
+		undergrowth: { r: 43, g: 65, b: 34 },
 		snow: { r: 222, g: 228, b: 236 },
-		metal: { r: 72, g: 78, b: 86 }
+		lava: { r: 88, g: 27, b: 18 },
+		metal: { r: 72, g: 78, b: 86 },
+		cobblestone: { r: 112, g: 106, b: 98 },
+		marble: { r: 222, g: 218, b: 210 },
+		ice: { r: 182, g: 214, b: 232 },
+		grating: { r: 74, g: 78, b: 84 },
+		gravel: { r: 132, g: 124, b: 112 },
+		acid: { r: 104, g: 176, b: 40 },
+		straw: { r: 198, g: 168, b: 94 },
+		crops: { r: 96, g: 72, b: 46 },
+		chasm: { r: 92, g: 84, b: 76 }
 	};
 
 	// Every cell a tile covers, plus a one-cell margin: features that spill over a cell's edge are
@@ -210,6 +341,480 @@ export class MapCanvasRenderer {
 				g.addColorStop(1, rgbaShade(color, f, 0));
 				ctx.fillStyle = g;
 				ctx.fillRect(x - r, y - r, r * 2, r * 2);
+			}
+		});
+	};
+
+	// #region Cobbles, marble, ice, grating, gravel, acid, straw and chasm
+
+	// Rounded setts in rough rows, with dark grout between
+	private drawCobblestones = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		ctx.fillStyle = shade(base, 0.4);
+		ctx.fill(path);
+		const per = 3;
+		const unit = s / per;
+		this.forEachCellWithMargin(tile, (cx, cy) => {
+			for (let row = 0; row < per; ++row) {
+				const offset = ((cy * per) + row) % 2 === 0 ? 0 : unit / 2;
+				for (let col = -1; col < per; ++col) {
+					const k = (col * 7) + row;
+					const x = this.px(cx) + (col * unit) + offset + (unit / 2) + ((hash(cx, cy, 600 + k) - 0.5) * unit * 0.15);
+					const y = this.py(cy) + (row * unit) + (unit / 2) + ((hash(cx, cy, 630 + k) - 0.5) * unit * 0.15);
+					const rx = unit * (0.4 + (hash(cx, cy, 660 + k) * 0.06));
+					const ry = unit * (0.36 + (hash(cx, cy, 690 + k) * 0.06));
+					const bright = 0.8 + (hash(cx, cy, 720 + k) * 0.4);
+					const g = ctx.createRadialGradient(x - (rx * 0.35), y - (ry * 0.35), 0, x, y, Math.max(rx, ry));
+					g.addColorStop(0, shade(base, bright * 1.2));
+					g.addColorStop(1, shade(base, bright * 0.78));
+					ctx.fillStyle = g;
+					ctx.beginPath();
+					ctx.ellipse(x, y, rx, ry, hash(cx, cy, 750 + k) * 0.6, 0, Math.PI * 2);
+					ctx.fill();
+				}
+			}
+		});
+		this.mottle(tile, base, { count: 2, radius: 0.4, spread: 0.5, light: 0.6, range: 0.4, alpha: 0.25, seed: 780 });
+	};
+
+	// Polished chequered marble, with veins that wander across each slab
+	private drawMarble = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		const dark = { r: 46, g: 46, b: 54 };
+		for (let cx = tile.position.x; cx < tile.position.x + tile.dimensions.width; ++cx) {
+			for (let cy = tile.position.y; cy < tile.position.y + tile.dimensions.height; ++cy) {
+				const light = ((cx + cy) % 2 + 2) % 2 === 0;
+				const c = light ? base : dark;
+				const x = this.px(cx);
+				const y = this.py(cy);
+				const g = ctx.createLinearGradient(x, y, x + s, y + s);
+				g.addColorStop(0, shade(c, 1.08));
+				g.addColorStop(1, shade(c, 0.92));
+				ctx.fillStyle = g;
+				ctx.fillRect(x, y, s, s);
+				if (this.detailed) {
+					ctx.strokeStyle = light ? 'rgba(120, 115, 110, 0.35)' : 'rgba(200, 200, 210, 0.18)';
+					ctx.lineWidth = Math.max(0.5, s * 0.01);
+					for (let v = 0; v < 2; ++v) {
+						ctx.beginPath();
+						ctx.moveTo(x + (hash(cx, cy, 800 + v) * s), y);
+						ctx.bezierCurveTo(x + (hash(cx, cy, 810 + v) * s), y + (s * 0.33), x + (hash(cx, cy, 820 + v) * s), y + (s * 0.66), x + (hash(cx, cy, 830 + v) * s), y + s);
+						ctx.stroke();
+					}
+				}
+				ctx.strokeStyle = 'rgba(20, 20, 24, 0.5)';
+				ctx.lineWidth = Math.max(0.5, s * 0.015);
+				ctx.strokeRect(x, y, s, s);
+			}
+		}
+		// A sheen across the whole floor
+		const x0 = this.px(tile.position.x);
+		const y0 = this.py(tile.position.y);
+		const sheen = ctx.createLinearGradient(x0, y0, x0 + (tile.dimensions.width * s), y0 + (tile.dimensions.height * s));
+		sheen.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+		sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+		sheen.addColorStop(1, 'rgba(255, 255, 255, 0.06)');
+		ctx.fillStyle = sheen;
+		ctx.fill(path);
+	};
+
+	// Smooth, pale ice with cracks and the odd glint
+	private drawIce = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		ctx.fillStyle = shade(base, 1);
+		ctx.fill(path);
+		this.mottle(tile, base, { count: 3, radius: 0.5, spread: 0.6, light: 0.8, range: 0.35, alpha: 0.45, seed: 850 });
+		this.mottle(tile, { r: 255, g: 255, b: 255 }, { count: 1, radius: 0.3, spread: 0.4, light: 1, range: 0, alpha: 0.25, seed: 860 });
+		ctx.lineWidth = Math.max(0.5, s * 0.012);
+		this.forEachCellWithMargin(tile, (cx, cy) => {
+			if (hash(cx, cy, 870) > 0.55) {
+				return;
+			}
+			let x = this.px(cx) + (hash(cx, cy, 871) * s);
+			let y = this.py(cy) + (hash(cx, cy, 872) * s);
+			ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+			ctx.beginPath();
+			ctx.moveTo(x, y);
+			for (let i = 0; i < 4; ++i) {
+				x += (hash(cx, cy, 873 + i) - 0.5) * s * 0.6;
+				y += (hash(cx, cy, 878 + i) - 0.5) * s * 0.6;
+				ctx.lineTo(x, y);
+			}
+			ctx.stroke();
+			ctx.strokeStyle = 'rgba(70, 120, 160, 0.35)';
+			ctx.translate(s * 0.015, s * 0.015);
+			ctx.stroke();
+			ctx.translate(-s * 0.015, -s * 0.015);
+		});
+	};
+
+	// An iron grid over darkness
+	private drawGrating = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		ctx.fillStyle = 'rgb(10, 10, 12)';
+		ctx.fill(path);
+		this.mottle(tile, { r: 40, g: 46, b: 40 }, { count: 2, radius: 0.4, spread: 0.4, light: 0.8, range: 0.4, alpha: 0.5, seed: 900 });
+		const x0 = this.px(tile.position.x);
+		const y0 = this.py(tile.position.y);
+		const w = tile.dimensions.width * s;
+		const h = tile.dimensions.height * s;
+		const bar = Math.max(1, s * 0.05);
+		const frame = Math.max(1.5, s * 0.1);
+		ctx.fillStyle = shade(base, 1);
+		for (let d = 0; d <= w + 0.5; d += s / 4) {
+			const f = Math.abs((d / s) - Math.round(d / s)) < 0.01;
+			ctx.fillRect(x0 + d - ((f ? frame : bar) / 2), y0, f ? frame : bar, h);
+		}
+		for (let d = 0; d <= h + 0.5; d += s / 4) {
+			const f = Math.abs((d / s) - Math.round(d / s)) < 0.01;
+			ctx.fillRect(x0, y0 + d - ((f ? frame : bar) / 2), w, f ? frame : bar);
+		}
+		// Highlights on the frame, and rust
+		ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+		ctx.lineWidth = Math.max(0.5, s * 0.015);
+		for (let d = 0; d <= w + 0.5; d += s) {
+			ctx.beginPath();
+			ctx.moveTo(x0 + d - (frame / 2), y0);
+			ctx.lineTo(x0 + d - (frame / 2), y0 + h);
+			ctx.stroke();
+		}
+		this.mottle(tile, { r: 120, g: 60, b: 30 }, { count: 1, radius: 0.25, spread: 0.3, light: 0.9, range: 0.3, alpha: 0.3, seed: 910 });
+	};
+
+	// Loose pebbles of mixed colour
+	private drawGravel = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		ctx.fillStyle = shade(base, 0.7);
+		ctx.fill(path);
+		this.forEachCellWithMargin(tile, (cx, cy) => {
+			const count = this.detailed ? 26 : 0;
+			for (let i = 0; i < count; ++i) {
+				const x = this.px(cx) + (hash(cx, cy, 950 + i) * s);
+				const y = this.py(cy) + (hash(cx, cy, 980 + i) * s);
+				const r = s * (0.025 + (hash(cx, cy, 1010 + i) * 0.035));
+				const f = 0.75 + (hash(cx, cy, 1040 + i) * 0.55);
+				ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+				ctx.beginPath();
+				ctx.ellipse(x + (r * 0.2), y + (r * 0.3), r, r * 0.8, 0, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.fillStyle = shade(base, f, (hash(cx, cy, 1070 + i) - 0.5) * 30);
+				ctx.beginPath();
+				ctx.ellipse(x, y, r, r * 0.8, hash(cx, cy, 1100 + i) * Math.PI, 0, Math.PI * 2);
+				ctx.fill();
+			}
+		});
+	};
+
+	// A bubbling, glowing pool of acid or slime
+	private drawAcid = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		ctx.fillStyle = shade(base, 0.8);
+		ctx.fill(path);
+		this.mottle(tile, base, { count: 3, radius: 0.5, spread: 0.6, light: 0.6, range: 0.8, alpha: 0.55, seed: 1150 });
+		this.mottle(tile, { r: 220, g: 255, b: 120 }, { count: 1, radius: 0.3, spread: 0.3, light: 1, range: 0, alpha: 0.25, seed: 1160 });
+		ctx.lineWidth = Math.max(0.75, s * 0.015);
+		this.forEachCellWithMargin(tile, (cx, cy) => {
+			for (let i = 0; i < 3; ++i) {
+				if (hash(cx, cy, 1170 + i) > 0.6) {
+					continue;
+				}
+				const x = this.px(cx) + (hash(cx, cy, 1180 + i) * s);
+				const y = this.py(cy) + (hash(cx, cy, 1190 + i) * s);
+				const r = s * (0.03 + (hash(cx, cy, 1200 + i) * 0.06));
+				ctx.strokeStyle = 'rgba(230, 255, 170, 0.6)';
+				ctx.beginPath();
+				ctx.arc(x, y, r, 0, Math.PI * 2);
+				ctx.stroke();
+				ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+				ctx.beginPath();
+				ctx.arc(x - (r * 0.35), y - (r * 0.35), r * 0.25, 0, Math.PI * 2);
+				ctx.fill();
+			}
+		});
+	};
+
+	// Strewn straw: short golden strokes, mostly lying one way
+	private drawStraw = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		ctx.fillStyle = shade(base, 0.75);
+		ctx.fill(path);
+		this.mottle(tile, base, { count: 3, radius: 0.4, spread: 0.5, light: 0.6, range: 0.5, alpha: 0.4, seed: 1250 });
+		ctx.lineCap = 'round';
+		ctx.lineWidth = Math.max(0.75, s * 0.018);
+		this.forEachCellWithMargin(tile, (cx, cy) => {
+			const lean = hash(cx, cy, 1260) * Math.PI;
+			const count = this.detailed ? 22 : 0;
+			for (let i = 0; i < count; ++i) {
+				const x = this.px(cx) + (hash(cx, cy, 1270 + i) * s);
+				const y = this.py(cy) + (hash(cx, cy, 1300 + i) * s);
+				const a = lean + ((hash(cx, cy, 1330 + i) - 0.5) * 1.4);
+				const l = s * (0.12 + (hash(cx, cy, 1360 + i) * 0.18));
+				ctx.strokeStyle = shade(base, 0.85 + (hash(cx, cy, 1390 + i) * 0.5));
+				ctx.beginPath();
+				ctx.moveTo(x - (Math.cos(a) * l / 2), y - (Math.sin(a) * l / 2));
+				ctx.lineTo(x + (Math.cos(a) * l / 2), y + (Math.sin(a) * l / 2));
+				ctx.stroke();
+			}
+		});
+		ctx.lineCap = 'butt';
+	};
+
+	// A ploughed field: dark furrows running across the map, with a row of leafy plants along each ridge
+	private drawCrops = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		ctx.fillStyle = shade(base, 0.85);
+		ctx.fill(path);
+		this.mottle(tile, base, { count: 3, radius: 0.5, spread: 0.6, light: 0.7, range: 0.4, alpha: 0.35, seed: 1600 });
+		const rows = 3;
+		this.forEachCellWithMargin(tile, (cx, cy) => {
+			for (let r = 0; r < rows; ++r) {
+				const y = this.py(cy) + (((r + 0.5) / rows) * s);
+				// The furrow beside the ridge
+				ctx.fillStyle = rgbaShade(base, 0.55, 0.6);
+				ctx.fillRect(this.px(cx), y + (s * 0.07), s, s * 0.09);
+				// Plants along the ridge
+				const plants = this.detailed ? 4 : 2;
+				for (let i = 0; i < plants; ++i) {
+					const x = this.px(cx) + (((i + 0.5) / plants) * s) + ((hash(cx, cy, 1610 + (r * 10) + i) - 0.5) * s * 0.08);
+					const size = s * (0.07 + (hash(cx, cy, 1650 + (r * 10) + i) * 0.04));
+					const green = 0.85 + (hash(cx, cy, 1690 + (r * 10) + i) * 0.4);
+					ctx.fillStyle = `rgb(${Math.round(70 * green)}, ${Math.round(118 * green)}, ${Math.round(40 * green)})`;
+					ctx.beginPath();
+					ctx.arc(x, y, size, 0, Math.PI * 2);
+					ctx.fill();
+					if (this.detailed) {
+						ctx.fillStyle = 'rgba(150, 200, 90, 0.5)';
+						ctx.beginPath();
+						ctx.arc(x - (size * 0.3), y - (size * 0.3), size * 0.45, 0, Math.PI * 2);
+						ctx.fill();
+					}
+				}
+			}
+		});
+	};
+
+	// A drop into darkness, with a broken rocky lip around its edge
+	private drawChasm = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		ctx.fillStyle = 'rgb(6, 5, 8)';
+		ctx.fill(path);
+		this.mottle(tile, { r: 40, g: 34, b: 50 }, { count: 2, radius: 0.5, spread: 0.6, light: 0.6, range: 0.6, alpha: 0.35, seed: 1450 });
+		// Depth: the walls of the drop fade from the rim into the dark
+		ctx.save();
+		ctx.lineWidth = s * 0.9;
+		ctx.strokeStyle = rgbaShade(base, 0.45, 0.5);
+		ctx.shadowColor = 'rgba(0, 0, 0, 1)';
+		ctx.shadowBlur = s * 0.4;
+		ctx.stroke(path);
+		ctx.restore();
+		// The lip: broken rocks along each edge
+		if (tile.corners === 'square') {
+			const x0 = tile.position.x;
+			const y0 = tile.position.y;
+			const x1 = x0 + tile.dimensions.width;
+			const y1 = y0 + tile.dimensions.height;
+			const rock = (x: number, y: number, r: number, k: number) => {
+				ctx.fillStyle = shade(base, 0.75 + (hash(Math.round(x * 4), Math.round(y * 4), 1470 + k) * 0.4));
+				ctx.beginPath();
+				for (let n = 0; n < 6; ++n) {
+					const a = (n / 6) * Math.PI * 2;
+					const rad = r * (0.7 + (hash(Math.round(x * 4), Math.round(y * 4), 1480 + n) * 0.5));
+					ctx.lineTo(this.px(x) + (Math.cos(a) * rad), this.py(y) + (Math.sin(a) * rad));
+				}
+				ctx.closePath();
+				ctx.fill();
+			};
+			for (let x = x0; x < x1; x += 0.25) {
+				rock(x, y0, s * 0.12, 0);
+				rock(x, y1, s * 0.12, 1);
+			}
+			for (let y = y0; y < y1; y += 0.25) {
+				rock(x0, y, s * 0.12, 2);
+				rock(x1, y, s * 0.12, 3);
+			}
+		} else {
+			ctx.lineWidth = s * 0.2;
+			ctx.strokeStyle = shade(base, 0.9);
+			ctx.stroke(path);
+		}
+	};
+
+	// #endregion
+
+	// #region Sand, mud, brick and lava
+
+	private drawSand = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		ctx.fillStyle = shade(base, 1);
+		ctx.fill(path);
+		this.mottle(tile, base, { count: 3, radius: 0.3, spread: 0.45, light: 0.82, range: 0.35, alpha: 0.28, seed: 400 });
+
+		ctx.lineWidth = Math.max(0.75, s * 0.012);
+		this.forEachCellWithMargin(tile, (cx, cy) => {
+			for (let i = 0; i < 4; ++i) {
+				const x = this.px(cx) + (hash(cx, cy, 410 + i) * s);
+				const y = this.py(cy) + (hash(cx, cy, 420 + i) * s);
+				const length = s * (0.18 + (hash(cx, cy, 430 + i) * 0.2));
+				ctx.strokeStyle = `rgba(255, 232, 175, ${0.12 + (hash(cx, cy, 440 + i) * 0.12)})`;
+				ctx.beginPath();
+				ctx.moveTo(x, y);
+				ctx.quadraticCurveTo(x + (length / 2), y - (s * 0.025), x + length, y);
+				ctx.stroke();
+			}
+		});
+	};
+
+	private drawMud = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		ctx.fillStyle = shade(base, 1);
+		ctx.fill(path);
+		this.mottle(tile, base, { count: 4, radius: 0.4, spread: 0.55, light: 0.55, range: 0.35, alpha: 0.48, seed: 450 });
+
+		this.forEachCellWithMargin(tile, (cx, cy) => {
+			const count = 1 + ((hash(cx, cy, 460) * 3) | 0);
+			for (let i = 0; i < count; ++i) {
+				const x = this.px(cx) + (hash(cx, cy, 461 + i) * s);
+				const y = this.py(cy) + (hash(cx, cy, 466 + i) * s);
+				const rx = s * (0.08 + (hash(cx, cy, 471 + i) * 0.12));
+				const ry = rx * (0.35 + (hash(cx, cy, 476 + i) * 0.3));
+				ctx.fillStyle = rgbaShade({ r: 31, g: 35, b: 27 }, 0.9, 0.38);
+				ctx.beginPath();
+				ctx.ellipse(x, y, rx, ry, hash(cx, cy, 481 + i) * Math.PI, 0, Math.PI * 2);
+				ctx.fill();
+			}
+		});
+	};
+
+	private drawBrickwork = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		const brickWidth = s / 2;
+		const brickHeight = s / 4;
+		const gap = Math.max(1, s * 0.02);
+		ctx.fillStyle = shade(base, 0.38);
+		ctx.fill(path);
+
+		const firstRow = tile.position.y * 4;
+		const lastRow = (tile.position.y + tile.dimensions.height) * 4;
+		for (let row = firstRow; row < lastRow; ++row) {
+			const rowOffset = (((row % 2) + 2) % 2) / 2;
+			const firstBrick = Math.floor((tile.position.x * 2) - rowOffset) - 1;
+			const lastBrick = Math.ceil(((tile.position.x + tile.dimensions.width) * 2) - rowOffset) + 1;
+			for (let brick = firstBrick; brick < lastBrick; ++brick) {
+				const x = this.px(0) + ((brick + rowOffset) * brickWidth);
+				const y = this.py(0) + (row * brickHeight);
+				const bright = 0.82 + (hash(brick, row, 490) * 0.34);
+				ctx.fillStyle = shade(base, bright, hash(brick, row, 491) * 8);
+				ctx.fillRect(x + (gap / 2), y + (gap / 2), brickWidth - gap, brickHeight - gap);
+				ctx.strokeStyle = 'rgba(255, 205, 170, 0.12)';
+				ctx.lineWidth = Math.max(0.5, s * 0.012);
+				ctx.beginPath();
+				ctx.moveTo(x + gap, y + gap);
+				ctx.lineTo(x + brickWidth - gap, y + gap);
+				ctx.stroke();
+			}
+		}
+	};
+
+	private drawLava = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		ctx.fillStyle = shade(base, 1);
+		ctx.fill(path);
+		this.mottle(tile, base, { count: 3, radius: 0.35, spread: 0.5, light: 0.55, range: 0.5, alpha: 0.42, seed: 500 });
+
+		this.forEachCellWithMargin(tile, (cx, cy) => {
+			const count = 1 + ((hash(cx, cy, 510) * 2) | 0);
+			for (let i = 0; i < count; ++i) {
+				let x = this.px(cx) + (hash(cx, cy, 511 + i) * s);
+				let y = this.py(cy) + (hash(cx, cy, 516 + i) * s);
+				ctx.save();
+				ctx.lineCap = 'round';
+				ctx.lineJoin = 'round';
+				ctx.shadowColor = 'rgba(255, 80, 0, 0.8)';
+				ctx.shadowBlur = s * 0.12;
+				ctx.strokeStyle = 'rgba(255, 92, 12, 0.9)';
+				ctx.lineWidth = Math.max(1.5, s * 0.075);
+				ctx.beginPath();
+				ctx.moveTo(x, y);
+				for (let step = 0; step < 4; ++step) {
+					x += (hash(cx, cy, 521 + (i * 8) + step) - 0.5) * s * 0.42;
+					y += (hash(cx, cy, 522 + (i * 8) + step) - 0.5) * s * 0.42;
+					ctx.lineTo(x, y);
+				}
+				ctx.stroke();
+				ctx.shadowBlur = 0;
+				ctx.strokeStyle = 'rgba(255, 204, 65, 0.9)';
+				ctx.lineWidth = Math.max(0.75, s * 0.025);
+				ctx.stroke();
+				ctx.restore();
+			}
+		});
+	};
+
+	// #endregion
+
+	private drawUndergrowth = (tile: MapTile, path: Path2D, base: RGB) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		ctx.fillStyle = shade(base, 0.85);
+		ctx.fill(path);
+		this.mottle(tile, base, { count: 4, radius: 0.4, spread: 0.6, light: 0.65, range: 0.55, alpha: 0.55, seed: 550 });
+		this.mottle(tile, { r: 111, g: 91, b: 50 }, { count: 2, radius: 0.2, spread: 0.35, light: 0.75, range: 0.4, alpha: 0.3, seed: 590 });
+
+		this.forEachCellWithMargin(tile, (cx, cy) => {
+			const clumps = 2 + ((hash(cx, cy, 600) * 3) | 0);
+			for (let i = 0; i < clumps; ++i) {
+				const x = this.px(cx) + (hash(cx, cy, 601 + i) * s);
+				const y = this.py(cy) + (hash(cx, cy, 606 + i) * s);
+				const heading = hash(cx, cy, 611 + i) * Math.PI * 2;
+				const fronds = 3 + ((hash(cx, cy, 616 + i) * 3) | 0);
+
+				for (let frond = 0; frond < fronds; ++frond) {
+					const angle = heading + ((frond - (fronds / 2)) * 0.35);
+					const length = s * (0.18 + (hash(cx, cy, 621 + i + frond) * 0.16));
+					const endX = x + (Math.cos(angle) * length);
+					const endY = y + (Math.sin(angle) * length);
+					ctx.lineWidth = Math.max(0.75, s * 0.018);
+					ctx.strokeStyle = shade({ r: 89, g: 112, b: 49 }, 0.7 + (hash(cx, cy, 630 + frond) * 0.45));
+					ctx.beginPath();
+					ctx.moveTo(x, y);
+					ctx.lineTo(endX, endY);
+					ctx.stroke();
+
+					for (let pair = 1; pair <= 3; ++pair) {
+						const t = pair / 4;
+						const stemX = x + ((endX - x) * t);
+						const stemY = y + ((endY - y) * t);
+						for (const side of [ -1, 1 ]) {
+							const leafAngle = angle + (side * 0.75);
+							const leafLength = s * (0.07 + (hash(cx, cy, 640 + (i * 12) + (frond * 6) + pair) * 0.05));
+							ctx.fillStyle = shade({ r: 70, g: 102, b: 39 }, 0.65 + (hash(cx, cy, 650 + (i * 12) + (frond * 6) + pair) * 0.55));
+							ctx.beginPath();
+							ctx.ellipse(
+								stemX + (Math.cos(leafAngle) * leafLength / 2),
+								stemY + (Math.sin(leafAngle) * leafLength / 2),
+								leafLength / 2,
+								Math.max(1, s * 0.025),
+								leafAngle,
+								0,
+								Math.PI * 2
+							);
+							ctx.fill();
+						}
+					}
+				}
 			}
 		});
 	};
@@ -910,10 +1515,10 @@ export class MapCanvasRenderer {
 		b: { x: this.px(wall.pointB.x), y: this.py(wall.pointB.y) }
 	});
 
-	// How this wall looks to the current viewer: a concealed door shows as plain masonry to players
+	// How this wall looks to the current viewer: a concealed door shows as plain masonry to players, until it's drawn open
 	private wallLook = (wall: MapWall): MapWallTexture => {
-		const look = wall.texture || (wall.isOpenable ? 'door' : 'masonry');
-		if (TacticalMapLogic.isDoor(look) && wall.isConcealed && (this.display === TacticalMapDisplayType.Player)) {
+		const look = wall.texture || 'masonry';
+		if (TacticalMapLogic.isDoor(look) && wall.isConcealed && !wall.drawOpen && (this.display === TacticalMapDisplayType.Player)) {
 			// A concealed door looks like the wall it's hidden in
 			return look === 'metal-door' ? 'metal' : 'masonry';
 		}
@@ -935,7 +1540,7 @@ export class MapCanvasRenderer {
 		ctx.shadowBlur = this.size * 0.6;
 		ctx.shadowOffsetX = offset;
 		ctx.beginPath();
-		this.walls.forEach(wall => {
+		this.walls.filter(wall => !(wall.drawOpen && TacticalMapLogic.isDoor(this.wallLook(wall)))).forEach(wall => {
 			const seg = this.wallSegment(wall);
 			ctx.moveTo(seg.a.x - offset, seg.a.y);
 			ctx.lineTo(seg.b.x - offset, seg.b.y);
@@ -949,13 +1554,24 @@ export class MapCanvasRenderer {
 		const seg = this.wallSegment(wall);
 		const t = this.wallThickness();
 		const horizontal = seg.a.y === seg.b.y;
+		const look = this.wallLook(wall);
 
-		switch (this.wallLook(wall)) {
+		const open = !!wall.drawOpen && TacticalMapLogic.isDoor(look);
+
+		switch (look) {
 			case 'door':
-				this.drawDoor(seg, t, horizontal);
+				if (open) {
+					this.drawOpenDoor(seg, t, horizontal);
+				} else {
+					this.drawDoor(seg, t, horizontal);
+				}
 				return;
 			case 'metal-door':
-				this.drawMetalDoor(seg, t, horizontal);
+				if (open) {
+					this.drawOpenMetalDoor(seg, t, horizontal);
+				} else {
+					this.drawMetalDoor(seg, t, horizontal);
+				}
 				return;
 			case 'rock':
 			case 'earth':
@@ -972,10 +1588,50 @@ export class MapCanvasRenderer {
 				this.drawBulkhead(seg, t, horizontal);
 				return;
 			case 'window':
-				this.drawWindow(seg, t, horizontal);
+				if (wall.drawBroken) {
+					this.drawBrokenGlass(seg, t, horizontal, t * 0.32, [ '#a8d4e4', '#d2eef6', '#8fc0d4' ]);
+				} else {
+					this.drawWindow(seg, t, horizontal);
+				}
 				return;
 			case 'bars':
 				this.drawBars(seg, t, horizontal);
+				return;
+			case 'railing':
+				this.drawRailing(seg, t, horizontal);
+				return;
+			case 'iron-fence':
+				this.drawIronFence(seg, t, horizontal);
+				return;
+			case 'palisade':
+				this.drawPalisade(seg, t, horizontal);
+				return;
+			case 'portcullis':
+				if (open) {
+					// Raised out of sight: only the posts it runs in are left
+					this.drawDoorPosts(seg, t * 1.4, '#5a534c');
+				} else {
+					this.drawPortcullis(seg, t, horizontal);
+				}
+				return;
+			case 'stained-glass':
+				if (wall.drawBroken) {
+					this.drawBrokenGlass(seg, t, horizontal, t * 0.4, [ '#b02a30', '#2a4ab0', '#d8a830', '#2a8a4a', '#7a3aa0', '#d06a20' ]);
+				} else {
+					this.drawStainedGlass(seg, t, horizontal);
+				}
+				return;
+			case 'curtain':
+				this.drawCurtain(seg, t, horizontal);
+				return;
+			case 'force-field':
+				this.drawForceField(seg, t, horizontal);
+				return;
+			case 'fence':
+				this.drawFence(seg, t, horizontal);
+				return;
+			case 'battlement':
+				this.drawBattlement(seg, t, horizontal);
 				return;
 		}
 
@@ -997,9 +1653,9 @@ export class MapCanvasRenderer {
 		ctx.lineCap = 'square';
 		ctx.lineWidth = t;
 		const g = horizontal ? ctx.createLinearGradient(0, seg.a.y - (t / 2), 0, seg.a.y + (t / 2)) : ctx.createLinearGradient(seg.a.x - (t / 2), 0, seg.a.x + (t / 2), 0);
-		g.addColorStop(0, '#5a534c');
-		g.addColorStop(0.45, '#46403a');
-		g.addColorStop(1, '#2c2825');
+		g.addColorStop(0, look === 'brick' ? '#965143' : '#5a534c');
+		g.addColorStop(0.45, look === 'brick' ? '#713a30' : '#46403a');
+		g.addColorStop(1, look === 'brick' ? '#4e2924' : '#2c2825');
 		ctx.strokeStyle = g;
 		ctx.beginPath();
 		ctx.moveTo(seg.a.x, seg.a.y);
@@ -1015,7 +1671,7 @@ export class MapCanvasRenderer {
 		ctx.save();
 		ctx.lineCap = 'square';
 		ctx.lineWidth = Math.max(1, t * 0.12);
-		ctx.strokeStyle = 'rgba(160, 148, 135, 0.35)';
+		ctx.strokeStyle = look === 'brick' ? 'rgba(235, 174, 143, 0.3)' : 'rgba(160, 148, 135, 0.35)';
 		ctx.beginPath();
 		const shift = -t * 0.38;
 		ctx.moveTo(seg.a.x + (horizontal ? 0 : shift), seg.a.y + (horizontal ? shift : 0));
@@ -1024,21 +1680,40 @@ export class MapCanvasRenderer {
 
 		// Block seams
 		const length = Math.hypot(seg.b.x - seg.a.x, seg.b.y - seg.a.y);
-		const step = this.size * 0.4;
+		const step = this.size * (look === 'brick' ? 0.45 : 0.4);
 		ctx.lineWidth = Math.max(1, this.size * 0.02);
-		ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+		ctx.strokeStyle = look === 'brick' ? 'rgba(42, 15, 12, 0.65)' : 'rgba(0, 0, 0, 0.6)';
 		ctx.beginPath();
-		for (let d = step; d < length; d += step) {
-			const jitter = (hash(Math.round(seg.a.x + d), Math.round(seg.a.y), 40) - 0.5) * step * 0.3;
-			const along = d + jitter;
-			if (horizontal) {
-				const x = Math.min(seg.a.x, seg.b.x) + along;
-				ctx.moveTo(x, seg.a.y - (t / 2));
-				ctx.lineTo(x, seg.a.y + (t / 2));
-			} else {
-				const y = Math.min(seg.a.y, seg.b.y) + along;
-				ctx.moveTo(seg.a.x - (t / 2), y);
-				ctx.lineTo(seg.a.x + (t / 2), y);
+		if (look === 'brick') {
+			if (length > 0) {
+				const dx = (seg.b.x - seg.a.x) / length;
+				const dy = (seg.b.y - seg.a.y) / length;
+				const nx = -dy;
+				const ny = dx;
+				for (let d = step; d < length + step; d += step) {
+					const along = Math.min(d, length);
+					const stagger = Math.min(d + (step / 2), length);
+					ctx.moveTo(seg.a.x + (dx * along) - (nx * t / 2), seg.a.y + (dy * along) - (ny * t / 2));
+					ctx.lineTo(seg.a.x + (dx * along), seg.a.y + (dy * along));
+					ctx.moveTo(seg.a.x + (dx * stagger), seg.a.y + (dy * stagger));
+					ctx.lineTo(seg.a.x + (dx * stagger) + (nx * t / 2), seg.a.y + (dy * stagger) + (ny * t / 2));
+				}
+				ctx.moveTo(seg.a.x - (nx * t * 0.08), seg.a.y - (ny * t * 0.08));
+				ctx.lineTo(seg.b.x - (nx * t * 0.08), seg.b.y - (ny * t * 0.08));
+			}
+		} else {
+			for (let d = step; d < length; d += step) {
+				const jitter = (hash(Math.round(seg.a.x + d), Math.round(seg.a.y), 40) - 0.5) * step * 0.3;
+				const along = d + jitter;
+				if (horizontal) {
+					const x = Math.min(seg.a.x, seg.b.x) + along;
+					ctx.moveTo(x, seg.a.y - (t / 2));
+					ctx.lineTo(x, seg.a.y + (t / 2));
+				} else {
+					const y = Math.min(seg.a.y, seg.b.y) + along;
+					ctx.moveTo(seg.a.x - (t / 2), y);
+					ctx.lineTo(seg.a.x + (t / 2), y);
+				}
 			}
 		}
 		ctx.stroke();
@@ -1414,6 +2089,26 @@ export class MapCanvasRenderer {
 		this.drawDoorPosts(seg, post, '#4c535c', '#111316');
 	};
 
+	// A sliding door, open: its two leaves have slid back, leaving only their edges showing beside the posts
+	private drawOpenMetalDoor = (seg: Segment, t: number, horizontal: boolean) => {
+		const ctx = this.ctx;
+		const post = t * 1.25;
+		const leaf = this.spanRect(seg, t * 0.8, post * 0.35, horizontal);
+		const stub = Math.min(t * 0.5, (horizontal ? leaf.w : leaf.h) / 4);
+		const stubs = horizontal ?
+			[ { x: leaf.x, y: leaf.y, w: stub, h: leaf.h }, { x: leaf.x + leaf.w - stub, y: leaf.y, w: stub, h: leaf.h } ]
+			:
+			[ { x: leaf.x, y: leaf.y, w: leaf.w, h: stub }, { x: leaf.x, y: leaf.y + leaf.h - stub, w: leaf.w, h: stub } ];
+		stubs.forEach(r => {
+			ctx.fillStyle = '#646c76';
+			ctx.fillRect(r.x, r.y, r.w, r.h);
+			ctx.strokeStyle = '#111316';
+			ctx.lineWidth = Math.max(1, this.size * 0.025);
+			ctx.strokeRect(r.x, r.y, r.w, r.h);
+		});
+		this.drawDoorPosts(seg, post, '#4c535c', '#111316');
+	};
+
 	private drawDoorPosts = (seg: Segment, post: number, fill = '#46403a', outline = '#141213') => {
 		const ctx = this.ctx;
 		[ seg.a, seg.b ].forEach(p => {
@@ -1529,8 +2224,492 @@ export class MapCanvasRenderer {
 		this.drawDoorPosts(seg, post);
 	};
 
+	// #region Railings, fences, palisades, portcullises, stained glass, curtains and force fields
+
+	// Posts every square along the wall, drawn on top of whatever runs between them
+	private drawPosts = (seg: Segment, horizontal: boolean, draw: (x: number, y: number) => void) => {
+		const s = this.size;
+		const length = horizontal ? Math.abs(seg.b.x - seg.a.x) : Math.abs(seg.b.y - seg.a.y);
+		const start = horizontal ? Math.min(seg.a.x, seg.b.x) : Math.min(seg.a.y, seg.b.y);
+		for (let d = 0; d <= length + 0.5; d += s) {
+			const p = start + d;
+			draw(horizontal ? p : seg.a.x, horizontal ? seg.a.y : p);
+		}
+	};
+
+	// A wooden handrail on posts: waist height, so it stops movement but not sight
+	private drawRailing = (seg: Segment, t: number, horizontal: boolean) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		const rail = this.spanRect(seg, t * 0.5, 0, horizontal);
+		ctx.save();
+		ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+		ctx.shadowBlur = s * 0.12;
+		ctx.shadowOffsetY = s * 0.05;
+		const g = horizontal ? ctx.createLinearGradient(0, rail.y, 0, rail.y + rail.h) : ctx.createLinearGradient(rail.x, 0, rail.x + rail.w, 0);
+		g.addColorStop(0, '#d0a070');
+		g.addColorStop(1, '#7a5030');
+		ctx.fillStyle = g;
+		ctx.fillRect(rail.x, rail.y, rail.w, rail.h);
+		ctx.restore();
+		ctx.lineWidth = Math.max(0.75, s * 0.015);
+		ctx.strokeStyle = '#1a120b';
+		ctx.strokeRect(rail.x, rail.y, rail.w, rail.h);
+		const post = t * 0.85;
+		this.drawPosts(seg, horizontal, (x, y) => {
+			ctx.fillStyle = '#8a5a30';
+			ctx.fillRect(x - (post / 2), y - (post / 2), post, post);
+			ctx.strokeStyle = '#1a120b';
+			ctx.strokeRect(x - (post / 2), y - (post / 2), post, post);
+		});
+	};
+
+	// Wrought iron: a thin rail with spear-headed uprights along it
+	private drawIronFence = (seg: Segment, t: number, horizontal: boolean) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		const rail = this.spanRect(seg, Math.max(1, t * 0.18), 0, horizontal);
+		ctx.save();
+		ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+		ctx.shadowBlur = s * 0.08;
+		ctx.shadowOffsetY = s * 0.04;
+		ctx.fillStyle = '#1c1c20';
+		ctx.fillRect(rail.x, rail.y, rail.w, rail.h);
+		const length = horizontal ? rail.w : rail.h;
+		const count = Math.max(2, Math.round(length / (s * 0.16)));
+		const r = Math.max(1, t * 0.16);
+		for (let i = 0; i <= count; ++i) {
+			const d = (length * i) / count;
+			const cx = horizontal ? rail.x + d : rail.x + (rail.w / 2);
+			const cy = horizontal ? rail.y + (rail.h / 2) : rail.y + d;
+			ctx.fillStyle = '#2a2a30';
+			ctx.beginPath();
+			// A diamond for each spearhead
+			ctx.moveTo(cx - r, cy);
+			ctx.lineTo(cx, cy - r);
+			ctx.lineTo(cx + r, cy);
+			ctx.lineTo(cx, cy + r);
+			ctx.closePath();
+			ctx.fill();
+		}
+		ctx.restore();
+		const post = t * 0.6;
+		this.drawPosts(seg, horizontal, (x, y) => {
+			const g = ctx.createRadialGradient(x - (post * 0.2), y - (post * 0.2), 0, x, y, post / 2);
+			g.addColorStop(0, '#6a6a72');
+			g.addColorStop(1, '#141418');
+			ctx.fillStyle = g;
+			ctx.beginPath();
+			ctx.arc(x, y, post / 2, 0, Math.PI * 2);
+			ctx.fill();
+		});
+	};
+
+	// A split-rail farm fence: two weathered rails between rough posts; it stops movement but not sight
+	private drawFence = (seg: Segment, t: number, horizontal: boolean) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		const railDepth = Math.max(1.5, t * 0.22);
+		ctx.save();
+		ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+		ctx.shadowBlur = s * 0.08;
+		ctx.shadowOffsetY = s * 0.04;
+		[ -0.22, 0.22 ].forEach(offset => {
+			const rail = this.spanRect(seg, railDepth, 0, horizontal);
+			const dx = horizontal ? 0 : offset * t;
+			const dy = horizontal ? offset * t : 0;
+			ctx.fillStyle = '#9a8468';
+			ctx.fillRect(rail.x + dx, rail.y + dy, rail.w, rail.h);
+		});
+		ctx.restore();
+		const post = t * 0.75;
+		this.drawPosts(seg, horizontal, (x, y) => {
+			ctx.fillStyle = '#6e5a42';
+			ctx.beginPath();
+			ctx.arc(x, y, post / 2, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.strokeStyle = '#2a2016';
+			ctx.lineWidth = Math.max(0.75, s * 0.012);
+			ctx.stroke();
+		});
+	};
+
+	// A thick defensive wall with a crenellated parapet: a walkway along it, and merlons standing up along one edge
+	private drawBattlement = (seg: Segment, t: number, horizontal: boolean) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		const wide = t * 2.2;
+		const body = this.spanRect(seg, wide, -wide / 2, horizontal);
+		ctx.save();
+		ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+		ctx.shadowBlur = s * 0.3;
+		ctx.shadowOffsetY = s * 0.1;
+		ctx.fillStyle = '#4a443e';
+		ctx.fillRect(body.x, body.y, body.w, body.h);
+		ctx.restore();
+		// The wall walk
+		const walk = this.spanRect(seg, wide * 0.5, -wide / 2, horizontal);
+		ctx.fillStyle = '#6a625a';
+		ctx.fillRect(walk.x + (horizontal ? 0 : wide * 0.2), walk.y + (horizontal ? wide * 0.2 : 0), walk.w, walk.h);
+		// Merlons along the outer edge, with gaps (crenels) between them
+		const length = horizontal ? body.w : body.h;
+		const count = Math.max(1, Math.round(length / (s * 0.5)));
+		const step = length / count;
+		const depth = wide * 0.38;
+		for (let i = 0; i < count; ++i) {
+			const d = (i * step) + (step * 0.12);
+			const len = step * 0.6;
+			const x = horizontal ? body.x + d : body.x;
+			const y = horizontal ? body.y : body.y + d;
+			const w = horizontal ? len : depth;
+			const h = horizontal ? depth : len;
+			const g = horizontal ? ctx.createLinearGradient(0, y, 0, y + h) : ctx.createLinearGradient(x, 0, x + w, 0);
+			g.addColorStop(0, '#8a8178');
+			g.addColorStop(1, '#5a534c');
+			ctx.fillStyle = g;
+			ctx.fillRect(x, y, w, h);
+			ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+			ctx.lineWidth = Math.max(0.75, s * 0.015);
+			ctx.strokeRect(x, y, w, h);
+		}
+		ctx.strokeStyle = '#1e1a17';
+		ctx.lineWidth = Math.max(1, s * 0.02);
+		ctx.strokeRect(body.x, body.y, body.w, body.h);
+	};
+
+	// A row of sharpened logs, seen end-on from above
+	private drawPalisade = (seg: Segment, t: number, horizontal: boolean) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		const span = this.spanRect(seg, t * 1.3, -t * 0.4, horizontal);
+		const length = horizontal ? span.w : span.h;
+		const count = Math.max(2, Math.round(length / (t * 1.25)));
+		const r = (length / count) / 2;
+		ctx.save();
+		ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+		ctx.shadowBlur = s * 0.25;
+		ctx.shadowOffsetY = s * 0.08;
+		for (let i = 0; i < count; ++i) {
+			const d = (r * 2 * i) + r;
+			const cx = horizontal ? span.x + d : span.x + (span.w / 2);
+			const cy = horizontal ? span.y + (span.h / 2) : span.y + d;
+			const k = Math.round((horizontal ? cx : cy) / Math.max(1, r));
+			const rad = r * (0.92 + (hash(k, 0, 1500) * 0.12));
+			const g = ctx.createRadialGradient(cx - (rad * 0.3), cy - (rad * 0.3), 0, cx, cy, rad);
+			g.addColorStop(0, '#b08458');
+			g.addColorStop(0.6, '#7a5230');
+			g.addColorStop(1, '#3e2814');
+			ctx.fillStyle = g;
+			ctx.beginPath();
+			ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+			ctx.fill();
+		}
+		ctx.restore();
+		if (this.detailed) {
+			// The sharpened points: a few facets meeting at the centre of each log
+			ctx.strokeStyle = 'rgba(40, 24, 10, 0.55)';
+			ctx.lineWidth = Math.max(0.5, s * 0.01);
+			for (let i = 0; i < count; ++i) {
+				const d = (r * 2 * i) + r;
+				const cx = horizontal ? span.x + d : span.x + (span.w / 2);
+				const cy = horizontal ? span.y + (span.h / 2) : span.y + d;
+				for (let f = 0; f < 5; ++f) {
+					const a = (f / 5) * Math.PI * 2;
+					ctx.beginPath();
+					ctx.moveTo(cx, cy);
+					ctx.lineTo(cx + (Math.cos(a) * r * 0.85), cy + (Math.sin(a) * r * 0.85));
+					ctx.stroke();
+				}
+			}
+		}
+	};
+
+	// A heavy iron grille in a stone arch; it can be raised, so it works like a door
+	private drawPortcullis = (seg: Segment, t: number, horizontal: boolean) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		const post = t * 1.4;
+		const span = this.spanRect(seg, t * 0.7, 0, horizontal);
+		const length = horizontal ? span.w : span.h;
+		ctx.save();
+		ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+		ctx.shadowBlur = s * 0.12;
+		ctx.shadowOffsetY = s * 0.05;
+		// Cross members along the wall
+		ctx.fillStyle = '#2a2a2e';
+		const rail = Math.max(1, span.h * 0.22);
+		if (horizontal) {
+			ctx.fillRect(span.x, span.y, span.w, rail);
+			ctx.fillRect(span.x, span.y + span.h - rail, span.w, rail);
+		} else {
+			const rw = Math.max(1, span.w * 0.22);
+			ctx.fillRect(span.x, span.y, rw, span.h);
+			ctx.fillRect(span.x + span.w - rw, span.y, rw, span.h);
+		}
+		// Square uprights with iron points
+		const count = Math.max(3, Math.round(length / (s * 0.18)));
+		const half = Math.max(1, Math.min(t * 0.28, (length / count) * 0.3));
+		for (let i = 0; i <= count; ++i) {
+			const d = (length * i) / count;
+			const cx = horizontal ? span.x + d : span.x + (span.w / 2);
+			const cy = horizontal ? span.y + (span.h / 2) : span.y + d;
+			const g = ctx.createLinearGradient(cx - half, cy - half, cx + half, cy + half);
+			g.addColorStop(0, '#8a8a92');
+			g.addColorStop(1, '#1e1e22');
+			ctx.fillStyle = g;
+			ctx.fillRect(cx - half, cy - half, half * 2, half * 2);
+		}
+		ctx.restore();
+		this.drawDoorPosts(seg, post, '#5a534c');
+	};
+
+	// A window that's been smashed: an empty frame with jagged glass left at each end, and shards on the floor either side
+	private drawBrokenGlass = (seg: Segment, t: number, horizontal: boolean, depth: number, colors: string[]) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		const post = t * 1.15;
+		const frame = this.spanRect(seg, t * 0.7, 0, horizontal);
+		const pane = this.spanRect(seg, depth, post * 0.4, horizontal);
+		const length = horizontal ? pane.w : pane.h;
+		const seed = (Math.round(Math.min(seg.a.x, seg.b.x) / s) * 31) + Math.round(Math.min(seg.a.y, seg.b.y) / s);
+		const rnd = (k: number) => hash(seed, k, 4170);
+		// Distance along the wall (u) and across it (v), as a point on the map
+		const at = (u: number, v: number) => horizontal ?
+			{ x: pane.x + u, y: pane.y + (pane.h / 2) + v }
+			:
+			{ x: pane.x + (pane.w / 2) + v, y: pane.y + u };
+		const fillShape = (points: { x: number, y: number }[], color: string) => {
+			ctx.beginPath();
+			points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+			ctx.closePath();
+			ctx.fillStyle = color;
+			ctx.fill();
+			ctx.stroke();
+		};
+
+		// The sill, as for a whole window
+		ctx.save();
+		ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+		ctx.shadowBlur = s * 0.15;
+		ctx.shadowOffsetY = s * 0.05;
+		ctx.fillStyle = '#5a534c';
+		ctx.fillRect(frame.x, frame.y, frame.w, frame.h);
+		ctx.restore();
+		ctx.lineWidth = Math.max(1, s * 0.02);
+		ctx.strokeStyle = '#141213';
+		ctx.strokeRect(frame.x, frame.y, frame.w, frame.h);
+
+		// Jagged glass still stuck in the frame at each end
+		const half = depth / 2;
+		ctx.strokeStyle = 'rgba(20, 30, 40, 0.8)';
+		ctx.lineWidth = Math.max(1, s * 0.012);
+		[ 0, 1 ].forEach(end => {
+			const reach = (k: number) => length * (0.08 + (rnd((end * 10) + k) * 0.22));
+			const u = (d: number) => (end === 0 ? d : length - d);
+			fillShape([
+				at(u(0), -half),
+				at(u(reach(1)), -half),
+				at(u(reach(2) * 0.5), -half / 3),
+				at(u(reach(3)), half / 3),
+				at(u(reach(4) * 0.6), half),
+				at(u(0), half)
+			], colors[end % colors.length]);
+		});
+
+		// Shards scattered on the floor on both sides
+		const count = Math.max(4, Math.round(length / (s * 0.1)));
+		for (let i = 0; i < count; ++i) {
+			const u = length * (0.1 + (rnd(100 + i) * 0.8));
+			const side = rnd(200 + i) < 0.5 ? -1 : 1;
+			const v = side * (t * 0.5 + (rnd(300 + i) * s * 0.4));
+			const centre = at(u, v);
+			const size = s * (0.03 + (rnd(400 + i) * 0.05));
+			const turn = rnd(500 + i) * Math.PI * 2;
+			const corner = (a: number, r: number) => ({ x: centre.x + (Math.cos(turn + a) * r), y: centre.y + (Math.sin(turn + a) * r) });
+			ctx.save();
+			ctx.globalAlpha = 0.85;
+			ctx.lineWidth = Math.max(0.5, s * 0.008);
+			fillShape([ corner(0, size), corner(2.1, size * 0.6), corner(4.0, size * 0.9) ], colors[Math.floor(rnd(600 + i) * colors.length)]);
+			ctx.restore();
+		}
+
+		this.drawDoorPosts(seg, post);
+	};
+
+	// A window of coloured glass in lead cames
+	private drawStainedGlass = (seg: Segment, t: number, horizontal: boolean) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		const post = t * 1.15;
+		const frame = this.spanRect(seg, t * 0.7, 0, horizontal);
+		const pane = this.spanRect(seg, t * 0.4, post * 0.4, horizontal);
+		ctx.save();
+		ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+		ctx.shadowBlur = s * 0.15;
+		ctx.shadowOffsetY = s * 0.05;
+		ctx.fillStyle = '#5a534c';
+		ctx.fillRect(frame.x, frame.y, frame.w, frame.h);
+		ctx.restore();
+		const palette = [ '#b02a30', '#2a4ab0', '#d8a830', '#2a8a4a', '#7a3aa0', '#d06a20' ];
+		const length = horizontal ? pane.w : pane.h;
+		const count = Math.max(2, Math.round(length / (s * 0.16)));
+		for (let i = 0; i < count; ++i) {
+			const d = (length * i) / count;
+			const k = Math.round(((horizontal ? pane.x : pane.y) + d) / Math.max(1, s * 0.16));
+			const fixed = Math.round((horizontal ? seg.a.y : seg.a.x) / s);
+			ctx.fillStyle = palette[Math.floor(hash(k, fixed, 1550) * palette.length)];
+			if (horizontal) {
+				ctx.fillRect(pane.x + d, pane.y, length / count, pane.h);
+			} else {
+				ctx.fillRect(pane.x, pane.y + d, pane.w, length / count);
+			}
+		}
+		// Lead between the pieces, and a glint
+		ctx.strokeStyle = '#141213';
+		ctx.lineWidth = Math.max(1, s * 0.015);
+		ctx.beginPath();
+		for (let i = 1; i < count; ++i) {
+			const d = (length * i) / count;
+			if (horizontal) {
+				ctx.moveTo(pane.x + d, pane.y);
+				ctx.lineTo(pane.x + d, pane.y + pane.h);
+			} else {
+				ctx.moveTo(pane.x, pane.y + d);
+				ctx.lineTo(pane.x + pane.w, pane.y + d);
+			}
+		}
+		ctx.stroke();
+		ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+		if (horizontal) {
+			ctx.fillRect(pane.x, pane.y, pane.w, pane.h * 0.35);
+		} else {
+			ctx.fillRect(pane.x, pane.y, pane.w * 0.35, pane.h);
+		}
+		ctx.strokeRect(pane.x, pane.y, pane.w, pane.h);
+		this.drawDoorPosts(seg, post);
+	};
+
+	// A hanging curtain in soft folds: it hides what's behind it but anyone can walk through
+	private drawCurtain = (seg: Segment, t: number, horizontal: boolean) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		const span = this.spanRect(seg, t * 0.55, 0, horizontal);
+		const length = horizontal ? span.w : span.h;
+		const depth = horizontal ? span.h : span.w;
+		const folds = Math.max(2, Math.round(length / (s * 0.2)));
+		ctx.save();
+		ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+		ctx.shadowBlur = s * 0.1;
+		ctx.shadowOffsetY = s * 0.04;
+		ctx.beginPath();
+		// One wavy edge, back along the other
+		for (let i = 0; i <= folds * 4; ++i) {
+			const d = (length * i) / (folds * 4);
+			const wave = Math.sin((i / 4) * Math.PI * 2) * depth * 0.25;
+			const x = horizontal ? span.x + d : span.x + (depth * 0.1) + wave;
+			const y = horizontal ? span.y + (depth * 0.1) + wave : span.y + d;
+			ctx.lineTo(x, y);
+		}
+		for (let i = folds * 4; i >= 0; --i) {
+			const d = (length * i) / (folds * 4);
+			const wave = Math.sin((i / 4) * Math.PI * 2) * depth * 0.25;
+			const x = horizontal ? span.x + d : span.x + (depth * 0.9) + wave;
+			const y = horizontal ? span.y + (depth * 0.9) + wave : span.y + d;
+			ctx.lineTo(x, y);
+		}
+		ctx.closePath();
+		ctx.fillStyle = 'rgb(130, 30, 45)';
+		ctx.fill();
+		ctx.restore();
+		// Shading on each fold
+		ctx.save();
+		ctx.clip();
+		for (let i = 0; i < folds; ++i) {
+			const d = (length * i) / folds;
+			const fg = horizontal ? ctx.createLinearGradient(span.x + d, 0, span.x + d + (length / folds), 0) : ctx.createLinearGradient(0, span.y + d, 0, span.y + d + (length / folds));
+			fg.addColorStop(0, 'rgba(0, 0, 0, 0.35)');
+			fg.addColorStop(0.5, 'rgba(255, 200, 200, 0.15)');
+			fg.addColorStop(1, 'rgba(0, 0, 0, 0.35)');
+			ctx.fillStyle = fg;
+			if (horizontal) {
+				ctx.fillRect(span.x + d, span.y - depth, length / folds, depth * 3);
+			} else {
+				ctx.fillRect(span.x - depth, span.y + d, depth * 3, length / folds);
+			}
+		}
+		ctx.restore();
+		// The rod it hangs from
+		ctx.strokeStyle = '#c8a050';
+		ctx.lineWidth = Math.max(1, s * 0.02);
+		ctx.beginPath();
+		ctx.moveTo(seg.a.x, seg.a.y);
+		ctx.lineTo(seg.b.x, seg.b.y);
+		ctx.stroke();
+	};
+
+	// A shimmering barrier between two emitters: it can be seen through but not crossed
+	private drawForceField = (seg: Segment, t: number, horizontal: boolean) => {
+		const ctx = this.ctx;
+		const s = this.size;
+		const span = this.spanRect(seg, t * 0.9, 0, horizontal);
+		ctx.save();
+		ctx.shadowColor = 'rgba(80, 200, 255, 0.9)';
+		ctx.shadowBlur = s * 0.3;
+		const g = horizontal ? ctx.createLinearGradient(0, span.y, 0, span.y + span.h) : ctx.createLinearGradient(span.x, 0, span.x + span.w, 0);
+		g.addColorStop(0, 'rgba(80, 200, 255, 0.05)');
+		g.addColorStop(0.5, 'rgba(160, 235, 255, 0.75)');
+		g.addColorStop(1, 'rgba(80, 200, 255, 0.05)');
+		ctx.fillStyle = g;
+		ctx.fillRect(span.x, span.y, span.w, span.h);
+		ctx.restore();
+		if (this.detailed) {
+			// Interference bands
+			const length = horizontal ? span.w : span.h;
+			ctx.strokeStyle = 'rgba(220, 250, 255, 0.5)';
+			ctx.lineWidth = Math.max(0.5, s * 0.01);
+			ctx.beginPath();
+			for (let d = 0; d < length; d += s * 0.12) {
+				if (horizontal) {
+					ctx.moveTo(span.x + d, span.y + (span.h * 0.2));
+					ctx.lineTo(span.x + d + (s * 0.05), span.y + (span.h * 0.8));
+				} else {
+					ctx.moveTo(span.x + (span.w * 0.2), span.y + d);
+					ctx.lineTo(span.x + (span.w * 0.8), span.y + d + (s * 0.05));
+				}
+			}
+			ctx.stroke();
+		}
+		this.drawDoorPosts(seg, t * 1.2, '#3a4450', '#80d8ff');
+	};
+
+	// #endregion
+
 	// A door is a framed, iron-banded leaf, outlined so it stands out on any floor
+	// A door swung open on its hinge (at the wall's first end), standing out into the room at an angle
+	private drawOpenDoor = (seg: Segment, t: number, horizontal: boolean) => {
+		const ctx = this.ctx;
+		const post = t * 1.25;
+		const inset = post * 0.35;
+		const start = { x: Math.min(seg.a.x, seg.b.x), y: Math.min(seg.a.y, seg.b.y) };
+		const hinge = horizontal ? { x: start.x + inset, y: start.y } : { x: start.x, y: start.y + inset };
+		// Swung most of the way open, clockwise for a horizontal door and anticlockwise for a vertical one,
+		// so both open towards the same side of the map
+		const angle = (horizontal ? 1 : -1) * Math.PI * 0.42;
+		ctx.save();
+		ctx.translate(hinge.x, hinge.y);
+		ctx.rotate(angle);
+		ctx.translate(-hinge.x, -hinge.y);
+		this.drawDoorLeaf(seg, t, horizontal);
+		ctx.restore();
+		this.drawDoorPosts(seg, post);
+	};
+
 	private drawDoor = (seg: Segment, t: number, horizontal: boolean) => {
+		this.drawDoorLeaf(seg, t, horizontal);
+		this.drawDoorPosts(seg, t * 1.25);
+	};
+
+	private drawDoorLeaf = (seg: Segment, t: number, horizontal: boolean) => {
 		const ctx = this.ctx;
 		const x1 = Math.min(seg.a.x, seg.b.x);
 		const y1 = Math.min(seg.a.y, seg.b.y);
@@ -1608,8 +2787,6 @@ export class MapCanvasRenderer {
 		ctx.strokeStyle = '#141213';
 		ctx.lineWidth = Math.max(1, this.size * 0.025);
 		ctx.strokeRect(rx, ry, rw, rh);
-
-		this.drawDoorPosts(seg, post);
 	};
 
 	// #endregion
@@ -1661,40 +2838,188 @@ export class MapCanvasRenderer {
 		ctx.restore();
 	};
 
-	private drawLighting = () => {
-		const lights = this.lights;
-		if (lights.length === 0) {
+	// How strongly a light flickers: gentle through the middle of the range, building steeply towards the top,
+	// so the most flickery lights gutter and lurch rather than just shimmer
+	private static flickerStrength = (amount: number) => amount + (2 * (amount ** 4));
+
+	private getFlicker = (light: MapLight, phase: number, time: number) => {
+		const amount = light.flicker || 0;
+		if ((amount <= 0) || (time === 0)) {
+			return { radius: 1, alpha: 1 };
+		}
+		// A fast, uneven flutter that only really shows at the flickery end
+		const jitter = amount ** 2;
+		const wave = (
+			Math.sin((time * 9) + phase)
+			+ (Math.sin((time * 14.7) + (phase * 1.9)) * 0.6)
+			+ (Math.sin((time * 3.1) + (phase * 0.7)) * 0.8)
+			+ (Math.sin((time * 23.3) + (phase * 2.3)) * Math.sin((time * 5.3) + phase) * jitter)
+		) / (2.4 + jitter);
+		const strength = MapCanvasRenderer.flickerStrength(amount);
+		return { radius: 1 + (wave * 0.1 * strength), alpha: 1 - (strength * 0.18 * (0.5 - (wave * 0.5))) };
+	};
+
+	// The edges that cast shadows: walls, and the sides of furniture, that block line of sight
+	private getShadowSegments = (walls: MapWall[], furniture: MapFurniture[]) => {
+		const segments = walls
+			.filter(w => w.blocksLineOfSight)
+			.map(this.wallSegment);
+		furniture
+			.filter(f => f.blocksLineOfSight)
+			.forEach(f => {
+				const left = this.px(f.position.x);
+				const top = this.py(f.position.y);
+				const right = left + (f.dimensions.width * this.size);
+				const bottom = top + (f.dimensions.height * this.size);
+				segments.push(
+					{ a: { x: left, y: top }, b: { x: right, y: top } },
+					{ a: { x: right, y: top }, b: { x: right, y: bottom } },
+					{ a: { x: right, y: bottom }, b: { x: left, y: bottom } },
+					{ a: { x: left, y: bottom }, b: { x: left, y: top } }
+				);
+			});
+		return segments;
+	};
+
+	private getLightGeometry = () => {
+		if (!this.lightGeometry) {
+			const segments = this.getShadowSegments(this.walls, this.furniture);
+
+			this.lightGeometry = this.lights.map(light => {
+				const centre = { x: this.px(light.position.x) + (this.size / 2), y: this.py(light.position.y) + (this.size / 2) };
+				const radius = light.radius * this.size;
+				// Flickering lights can swell beyond their radius
+				const polygon = MapCanvasRenderer.visibilityPolygon(centre, radius * (1 + (0.1 * MapCanvasRenderer.flickerStrength(light.flicker || 0))), segments);
+				let phase = 0;
+				for (let n = 0; n < light.id.length; ++n) {
+					phase = (phase + (light.id.charCodeAt(n) * (n + 1))) % 628;
+				}
+				return { light, centre, radius, polygon, phase: phase / 100 };
+			});
+		}
+		return this.lightGeometry;
+	};
+
+	/**
+	 * Light from another level, where it gets through the floors in between: cut out of the darkness, and painted (in its colour) on a layer for the floor.
+	 * From above, it falls straight through the gaps; from below, it comes up through them and spills a little way onto the floor around them.
+	 */
+	private paintLightFromOtherLevels = (mask: CanvasRenderingContext2D, bloom: CanvasRenderingContext2D) => {
+		this.otherLights.forEach(other => {
+			const centre = { x: this.px(other.light.position.x) + (this.size / 2), y: this.py(other.light.position.y) + (this.size / 2) };
+			const radius = other.light.radius * this.size;
+			const polygon = MapCanvasRenderer.polygonPath(MapCanvasRenderer.visibilityPolygon(centre, radius, this.getShadowSegments(other.walls, other.furniture)));
+			const c = parseColor(other.light.color);
+
+			const { layer, lctx } = this.createLayer();
+			lctx.save();
+			lctx.clip(polygon);
+			let g = lctx.createRadialGradient(centre.x, centre.y, 0, centre.x, centre.y, radius);
+			// Dimmer than it is on its own level (from below, it has to spill out from the gaps, so it starts out brighter)
+			g.addColorStop(0, other.fromBelow ? 'rgba(0, 0, 0, 1)' : 'rgba(0, 0, 0, 0.8)');
+			g.addColorStop(0.5, other.fromBelow ? 'rgba(0, 0, 0, 0.7)' : 'rgba(0, 0, 0, 0.45)');
+			g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+			lctx.fillStyle = g;
+			lctx.fillRect(0, 0, this.width, this.height);
+			lctx.restore();
+			if (other.fromBelow) {
+				// The gaps, blurred so that they spread out onto the floor around them
+				const { layer: gaps, lctx: gctx } = this.createLayer();
+				gctx.fillStyle = 'black';
+				gctx.fillRect(0, 0, this.width, this.height);
+				gctx.globalCompositeOperation = 'destination-out';
+				other.floors.forEach(tile => gctx.fill(this.tilePath(tile)));
+				lctx.save();
+				lctx.setTransform(1, 0, 0, 1, 0, 0);
+				lctx.globalCompositeOperation = 'destination-in';
+				// Spilling out about a square and a half; drawn twice, so it's still fairly strong at the edge of the gap
+				const spill = document.createElement('canvas');
+				spill.width = gaps.width;
+				spill.height = gaps.height;
+				const sctx = spill.getContext('2d')!;
+				sctx.filter = `blur(${this.size * 1.5 * (layer.width / this.width)}px)`;
+				sctx.drawImage(gaps, 0, 0);
+				sctx.drawImage(gaps, 0, 0);
+				lctx.drawImage(spill, 0, 0);
+				lctx.restore();
+			} else {
+				lctx.globalCompositeOperation = 'destination-out';
+				lctx.fillStyle = 'black';
+				other.floors.forEach(tile => lctx.fill(this.tilePath(tile)));
+			}
+
+			mask.save();
+			mask.setTransform(1, 0, 0, 1, 0, 0);
+			mask.globalCompositeOperation = 'destination-out';
+			mask.drawImage(layer, 0, 0);
+			mask.restore();
+
+			// The same shape again, in the light's colour
+			lctx.globalCompositeOperation = 'source-in';
+			g = lctx.createRadialGradient(centre.x, centre.y, 0, centre.x, centre.y, radius);
+			g.addColorStop(0, rgba(c, 0.6));
+			g.addColorStop(1, rgba(c, 0));
+			lctx.fillStyle = g;
+			lctx.fillRect(0, 0, this.width, this.height);
+			bloom.save();
+			bloom.setTransform(1, 0, 0, 1, 0, 0);
+			bloom.drawImage(layer, 0, 0);
+			bloom.restore();
+		});
+	};
+
+	private drawLighting = (time: number) => {
+		// A level with no lights of its own isn't dark, whatever is lit on other levels; their light still colours its floor where it gets through
+		if (!TacticalMapLogic.isLevelDark(this.map)) {
 			this.drawVignette();
+			if (this.otherLights.length > 0) {
+				if (!this.bloomFromOtherLevels) {
+					const { layer: bloom, lctx: bloomCtx } = this.createLayer();
+					this.paintLightFromOtherLevels(this.createLayer().lctx, bloomCtx);
+					this.bloomFromOtherLevels = bloom;
+				}
+				this.drawBloomFromOtherLevels();
+			}
 			return;
 		}
 
 		const ctx = this.ctx;
 
 		// Darkness over the floors and walls, with holes cut where light reaches
-		const { layer: dark, lctx: dctx } = this.createLayer();
-		// Paint the shape solid, then tint it, so overlapping shapes don't darken twice
-		dctx.fillStyle = 'black';
-		this.paintMask(dctx);
-		dctx.globalCompositeOperation = 'source-in';
-		dctx.fillStyle = this.display === TacticalMapDisplayType.Player ? 'rgba(6, 5, 8, 0.9)' : 'rgba(6, 5, 8, 0.62)';
-		dctx.fillRect(0, 0, this.width, this.height);
+		if (!this.darkBase) {
+			const { layer: base, lctx: bctx } = this.createLayer();
+			// Paint the shape solid, then tint it, so overlapping shapes don't darken twice
+			bctx.fillStyle = 'black';
+			this.paintMask(bctx);
+			bctx.globalCompositeOperation = 'source-in';
+			bctx.fillStyle = this.display === TacticalMapDisplayType.Player ? 'rgba(6, 5, 8, 0.9)' : 'rgba(6, 5, 8, 0.62)';
+			bctx.fillRect(0, 0, this.width, this.height);
+			const { layer: bloom, lctx: bloomCtx } = this.createLayer();
+			this.paintLightFromOtherLevels(bctx, bloomCtx);
+			this.darkBase = base;
+			this.bloomFromOtherLevels = this.otherLights.length > 0 ? bloom : null;
+		}
+		if (!this.frameLayer) {
+			this.frameLayer = this.createLayer();
+		}
+		const { layer: dark, lctx: dctx } = this.frameLayer;
+		dctx.save();
+		dctx.setTransform(1, 0, 0, 1, 0, 0);
+		dctx.globalCompositeOperation = 'source-over';
+		dctx.clearRect(0, 0, dark.width, dark.height);
+		dctx.drawImage(this.darkBase, 0, 0);
+		dctx.restore();
 		dctx.globalCompositeOperation = 'destination-out';
 
-		const segments = this.walls
-			.filter(w => w.blocksLineOfSight)
-			.map(this.wallSegment);
-
-		const lit = lights.map(light => {
-			const centre = { x: this.px(light.position.x) + (this.size / 2), y: this.py(light.position.y) + (this.size / 2) };
-			const radius = light.radius * this.size;
-			const polygon = MapCanvasRenderer.visibilityPolygon(centre, radius, segments);
-			return { light, centre, radius, polygon };
+		const lit = this.getLightGeometry().map(l => {
+			const flicker = this.getFlicker(l.light, l.phase, time);
+			return { ...l, radius: l.radius * flicker.radius, alpha: flicker.alpha };
 		});
 
-		lit.forEach(({ centre, radius, polygon }) => {
+		lit.forEach(({ centre, radius, polygon, alpha }) => {
 			const g = dctx.createRadialGradient(centre.x, centre.y, 0, centre.x, centre.y, radius);
-			g.addColorStop(0, 'rgba(0, 0, 0, 1)');
-			g.addColorStop(0.5, 'rgba(0, 0, 0, 0.6)');
+			g.addColorStop(0, `rgba(0, 0, 0, ${alpha})`);
+			g.addColorStop(0.5, `rgba(0, 0, 0, ${0.6 * alpha})`);
 			g.addColorStop(1, 'rgba(0, 0, 0, 0)');
 			dctx.fillStyle = g;
 			dctx.fill(MapCanvasRenderer.polygonPath(polygon));
@@ -1703,47 +3028,69 @@ export class MapCanvasRenderer {
 		this.drawLayer(dark);
 
 		// Warm colour bloom inside each light's reach
-		// Light only lands on the floor: through a window it must not spill onto the page behind
-		const floor = new Path2D();
-		this.tiles.forEach(tile => floor.addPath(this.tilePath(tile)));
+		const floor = this.getFloorPath();
+		this.drawBloomFromOtherLevels();
 
-		lit.forEach(({ light, centre, radius, polygon }) => {
+		lit.forEach(({ light, centre, radius, polygon, alpha }) => {
 			const c = parseColor(light.color);
 			ctx.save();
 			ctx.clip(floor);
 			ctx.clip(MapCanvasRenderer.polygonPath(polygon));
 			ctx.globalCompositeOperation = 'soft-light';
 			let g = ctx.createRadialGradient(centre.x, centre.y, 0, centre.x, centre.y, radius);
-			g.addColorStop(0, rgba(c, 0.7));
+			g.addColorStop(0, rgba(c, 0.7 * alpha));
 			g.addColorStop(1, rgba(c, 0));
 			ctx.fillStyle = g;
 			ctx.fillRect(centre.x - radius, centre.y - radius, radius * 2, radius * 2);
 			ctx.globalCompositeOperation = 'lighter';
 			g = ctx.createRadialGradient(centre.x, centre.y, 0, centre.x, centre.y, radius * 0.6);
-			g.addColorStop(0, rgba(c, 0.18));
+			g.addColorStop(0, rgba(c, 0.18 * alpha));
 			g.addColorStop(1, rgba(c, 0));
 			ctx.fillStyle = g;
 			ctx.fillRect(centre.x - radius, centre.y - radius, radius * 2, radius * 2);
 			ctx.restore();
 		});
 
-		lit.forEach(({ light, centre }) => this.drawFlame(light, centre));
+		lit.forEach(({ light, centre, alpha }) => this.drawFlame(light, centre, alpha));
 	};
 
-	private drawFlame = (light: MapLight, centre: Point) => {
+	private drawFlame = (light: MapLight, centre: Point, alpha: number) => {
 		const ctx = this.ctx;
 		const c = parseColor(light.color);
-		const r = this.size * 0.45;
+		const r = this.size * 0.45 * (0.9 + (alpha * 0.1));
 		ctx.save();
 		ctx.globalCompositeOperation = 'lighter';
 		const g = ctx.createRadialGradient(centre.x, centre.y, 0, centre.x, centre.y, r);
-		g.addColorStop(0, 'rgba(255, 250, 230, 0.95)');
-		g.addColorStop(0.25, rgba(c, 0.8));
+		g.addColorStop(0, `rgba(255, 250, 230, ${0.95 * alpha})`);
+		g.addColorStop(0.25, rgba(c, 0.8 * alpha));
 		g.addColorStop(1, rgba(c, 0));
 		ctx.fillStyle = g;
 		ctx.beginPath();
 		ctx.arc(centre.x, centre.y, r, 0, Math.PI * 2);
 		ctx.fill();
+		ctx.restore();
+	};
+
+	// Light only lands on the floor: through a window it must not spill onto the page behind
+	private getFloorPath = () => {
+		if (!this.floorPath) {
+			const floor = new Path2D();
+			this.tiles.forEach(tile => floor.addPath(this.tilePath(tile)));
+			this.floorPath = floor;
+		}
+		return this.floorPath;
+	};
+
+	private drawBloomFromOtherLevels = () => {
+		if (!this.bloomFromOtherLevels) {
+			return;
+		}
+		const ctx = this.ctx;
+		ctx.save();
+		ctx.clip(this.getFloorPath());
+		ctx.globalCompositeOperation = 'soft-light';
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.drawImage(this.bloomFromOtherLevels, 0, 0);
 		ctx.restore();
 	};
 

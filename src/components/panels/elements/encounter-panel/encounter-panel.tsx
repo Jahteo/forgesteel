@@ -1,5 +1,6 @@
+import { HeaderTag, HeaderText } from '@/components/controls/header-text/header-text';
 import { MonsterInfo, TerrainInfo } from '@/components/panels/token/token';
-import { Segmented, Space } from 'antd';
+import { Segmented, Space, Tag } from 'antd';
 import { useHeroes, useOptions } from '@/contexts/data-context';
 import { ButtonGroup } from '@/components/controls/button-group/button-group';
 import { CreatureLogic } from '@/logic/creature-logic';
@@ -13,7 +14,8 @@ import { FactionType } from '@/enums/faction-type';
 import { FeaturePanel } from '@/components/panels/elements/feature-panel/feature-panel';
 import { FeatureType } from '@/enums/feature-type';
 import { Field } from '@/components/controls/field/field';
-import { HeaderText } from '@/components/controls/header-text/header-text';
+import { GroupColorDot } from '@/components/controls/group-color/group-color';
+import { ItemPanel } from '@/components/panels/elements/item-panel/item-panel';
 import { Markdown } from '@/components/controls/markdown/markdown';
 import { MonsterLogic } from '@/logic/monster-logic';
 import { MonsterPanel } from '@/components/panels/elements/monster-panel/monster-panel';
@@ -39,18 +41,19 @@ interface Props {
 
 export const EncounterPanel = (props: Props) => {
 	const [ page, setPage ] = useState<string>('overview');
-	const options = useOptions();
+	const options = OptionsLogic.forEncounter(useOptions(), props.encounter);
 	const heroes = useHeroes();
 
 	const heroCount = OptionsLogic.getHeroCount(options, heroes);
-	const strength = EncounterDifficultyLogic.getStrength(props.encounter, props.sourcebooks, heroCount);
-	const difficulty = EncounterDifficultyLogic.getDifficulty(strength, options, heroes);
+	const difficulty = EncounterDifficultyLogic.assessForOptions(props.encounter, props.sourcebooks, options, heroes).difficulty;
 
-	const tags = [];
+	const carriedItems = EncounterLogic.getCarriedItems(props.encounter, props.sourcebooks);
+
+	const tags: HeaderTag[] = [];
 	if (props.sourcebooks.length > 0) {
-		const sourcebookType = SourcebookLogic.getEncounterSourcebook(props.sourcebooks, props.encounter)?.type || SourcebookType.Official;
-		if (sourcebookType !== SourcebookType.Official) {
-			tags.push(sourcebookType);
+		const sourcebook = SourcebookLogic.getEncounterSourcebook(props.sourcebooks, props.encounter);
+		if (sourcebook && (sourcebook.type !== SourcebookType.Official)) {
+			tags.push({ label: sourcebook.type, title: sourcebook.name });
 		}
 	}
 	tags.push(difficulty);
@@ -61,6 +64,14 @@ export const EncounterPanel = (props: Props) => {
 				<Markdown text={props.encounter.description} />
 				<EncounterDifficultyPanel encounter={props.encounter} sourcebooks={props.sourcebooks} />
 				{props.encounter.notes.map(note => <Field key={note.id} label={note.name} value={<Markdown text={note.description} useSpan={true} />} />)}
+				{
+					carriedItems.length > 0 ?
+						<Field
+							label='Treasure'
+							value={carriedItems.map(entry => `${entry.item.name} (carried by ${entry.carriers.join(', ')})`).join('; ')}
+						/>
+						: null
+				}
 			</>
 		);
 	};
@@ -79,13 +90,15 @@ export const EncounterPanel = (props: Props) => {
 			);
 		}
 
+		const allItems = SourcebookLogic.getItems(props.sourcebooks);
+
 		return (
 			<div className='encounter-groups'>
 				{
 					groups.map((group, n) => (
 						<SelectablePanel key={group.id} style={{ paddingTop: '0' }}>
-							<HeaderText tags={group.faction === FactionType.Ally ? [ 'Ally' ] : []}>
-								{group.name || (groups.length > 1 ? `Group ${n + 1}` : 'Monsters')}
+							<HeaderText tags={[ ...(group.faction === FactionType.Ally ? [ 'Ally' ] : []), ...(group.arrivesInRound ? [ `Arrives round ${group.arrivesInRound}` ] : []) ]}>
+								<GroupColorDot color={group.color} />{group.name || (groups.length > 1 ? `Group ${n + 1}` : 'Monsters')}
 							</HeaderText>
 							<Space orientation='vertical'>
 								{
@@ -96,11 +109,23 @@ export const EncounterPanel = (props: Props) => {
 										}
 
 										const count = (slot.count * MonsterLogic.getRoleMultiplier(monster.role.organization)) + slot.customization.minionCountAdjustment;
+										const items = slot.customization.itemIDs
+											.map(id => allItems.find(i => i.id === id))
+											.filter(i => !!i);
 
 										return (
-											<div key={slot.id} className='encounter-slot'>
-												<MonsterInfo monster={monster} />
-												{count > 1 ? <Pill>x{count}</Pill> : null}
+											<div key={slot.id}>
+												<div className='encounter-slot'>
+													<MonsterInfo monster={monster} />
+													{count > 1 ? <Pill>x{count}</Pill> : null}
+												</div>
+												{
+													items.length > 0 ?
+														<div className='encounter-slot-items'>
+															{items.map(i => <Tag key={i.id} variant='outlined'>Carries: {i.name}</Tag>)}
+														</div>
+														: null
+												}
 											</div>
 										);
 									})
@@ -192,6 +217,31 @@ export const EncounterPanel = (props: Props) => {
 		);
 	};
 
+	const getTreasure = () => {
+		if (carriedItems.length === 0) {
+			return (
+				<Empty text='No monsters are carrying items' />
+			);
+		}
+
+		return (
+			<div className='encounter-treasure'>
+				{
+					carriedItems.map(entry => (
+						<SelectablePanel key={entry.item.id}>
+							<ItemPanel
+								item={entry.item}
+								sourcebooks={props.sourcebooks}
+								mode={PanelMode.Full}
+							/>
+							<Field label='Carried by' value={entry.carriers.join(', ')} />
+						</SelectablePanel>
+					))
+				}
+			</div>
+		);
+	};
+
 	const getMalice = () => {
 		const monsterGroups = EncounterLogic.getMonsterGroups(props.encounter, props.sourcebooks);
 		if (monsterGroups.length === 0) {
@@ -278,6 +328,9 @@ export const EncounterPanel = (props: Props) => {
 			case 'statblocks':
 				content = getStatBlocks();
 				break;
+			case 'treasure':
+				content = getTreasure();
+				break;
 			case 'malice':
 				content = getMalice();
 				break;
@@ -292,6 +345,7 @@ export const EncounterPanel = (props: Props) => {
 						{ value: 'overview', label: 'Overview' },
 						{ value: 'groups', label: 'Groups' },
 						{ value: 'statblocks', label: 'Stat Blocks' },
+						...(carriedItems.length > 0 ? [ { value: 'treasure', label: 'Treasure' } ] : []),
 						{ value: 'malice', label: 'Malice' }
 					]}
 					value={page}
