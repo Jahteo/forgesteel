@@ -11,11 +11,39 @@ After merging to `main`, the app is automatically deployed to GitHub Pages:
 
 ## Changes
 
-### Sync with upstream (andyaiken/forgesteel `main` @ `c62266c`)
+### Sync with upstream (andyaiken/forgesteel `main` @ `5d7ceba`)
 
 Keeps the fork in step with upstream. Updated by a weekly sync job, which keeps only one sync PR open at a time.
 
-**Currently synced to:** upstream `c62266c` ("Add illustrated maps"), on 2026-12-08.
+**Currently synced to:** upstream `5d7ceba` ("Auto-generate monsters"), on 2026-12-15.
+
+#### 2026-12-15 round: `c62266c..5d7ceba` (34 commits)
+
+**PR:** [#19](https://github.com/jahteo/forgesteel/pull/19) — `claude/upstream-sync-2026-12-08` (same sync PR as the 2026-12-08 round)
+
+Notable upstream changes:
+- **Connected players (behind a feature flag):** the director can host a campaign that players join from their own devices, with hero claiming, a shared chat, dice and ability rolls, a TURN relay server, an X-card, and a "Second Screen" that replaces the old Player View button
+- **Encounters:** encounter objectives with success tracking, rescaling an encounter for a different party, reinforcements that arrive in a given round, group colours, duplicating monsters, captain bonuses, tracking triggered actions, undo and redo in the encounter runner, and auto-generated monsters
+- **Tactical maps:** textured floors, map levels, line of sight, measuring, pings, door fixes, and abilities used on the map
+- **Adventures:** a reworked plot graph and renderer
+- **UI:** another redesign (new header and footer colours, a Help page, a new welcome page), sourcebook-listing changes, and refreshed screenshots
+
+Conflicts and how they were resolved:
+- `package.json`: took upstream's versions and new scripts (`screenshots:setup`, `live`); kept the fork's scripts and the `tsx`, `@types/node` and `@playwright/test` dev dependencies (`@playwright/test` raised to `^1.65.2` to match `playwright`). `package-lock.json`: took upstream's, then regenerated it with `npm install`
+- `app-routes.tsx`, `app-footer.tsx`, `use-session-actions.tsx`: kept both sides (the fork's `dataService`, `'backup'` footer page and `UpdateLogic` import for `importSession`, plus upstream's new values)
+- `session-director-page.tsx`: took upstream's header buttons (Open Second Screen, Campaigns, Hosting, Sharing); the old Player View button is gone upstream. The fork's **Save / Load** menu is kept after them
+- `encounter-run-panel.tsx`: upstream moved the panel onto an undo history (`updateEncounter`), so the fork's minion-squad defeat and its captain clean-up now go through `updateEncounter`, which also saves the change (replacing the fork's own `props.onChange` fix for hero-controlled monsters)
+- `encounter-group-panel.tsx`: combined both sides' imports; the one-click ✕/✓ buttons are unchanged
+- `encounter-logic.ts` and its tests: kept the fork's `setSlotDefeated` and `clearDefeatedCaptains` alongside upstream's new helpers. Overlap: upstream's new `clearCaptain` clears the captain when a monster leaves the encounter, while the fork's `clearDefeatedCaptains` clears it when the captain is defeated
+- Fix after the merge: `BackupLogic.parseSession` now fills in upstream's new `campaigns` list for older session files (a fork test caught this)
+
+**Screenshots:**
+
+| | Before | After |
+|---|--------|-------|
+| Session director, encounter running | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-15-director-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-15-director-after.png) |
+| Library: tactical map | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-15-map-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-15-map-after.png) |
+| Welcome page | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-15-welcome-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-15-welcome-after.png) |
 
 #### 2026-12-08 round: `3c6b4ab..c62266c` (3 commits)
 
