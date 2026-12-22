@@ -12,7 +12,7 @@ const welcome: HelpTopic = {
 **FORGE STEEL** is a companion app for **DRAW STEEL**. It's useful whichever side of the table you're on:
 
 * **Players** build heroes step by step, then use them at the table - tracking stamina, resources and conditions, rolling dice, and managing equipment and projects.
-* **Directors** prepare encounters, montages, negotiations, tactical maps and whole adventures, and then run them during the session.
+* **Directors** prepare encounters, montages, negotiations, tactical and regional maps, and whole adventures, and then run them during the session.
 * **Content creators** browse every official element of the game, and build their own homebrew - from a single item to an entire class.
 
 Where to start depends on your role:
@@ -21,7 +21,7 @@ Where to start depends on your role:
 * **Directors**: go to the **Library** and build an encounter; see [Building an encounter](#/help/encounter-builder). When it's time to play, start it on the **Session** screen; see [The Session screen](#/help/session).
 * **Content creators**: browse the official content in the **Library**, then make your own; see [Creating homebrew](#/help/homebrew-create).
 
-Once you've used the app for a while, the top of the welcome screen shows what you've looked at **recently** - the last five heroes and Library elements you opened on this device. Click one to go straight back to it.
+Once you've used the app for a while, the top of the welcome screen shows what you've looked at **recently** - the last ten heroes and Library elements you opened on this device. Click one to go straight back to it.
 
 The **...** button at the top right of the welcome screen links to every part of the app, including a couple of things you won't find anywhere else: the [Backup](#/help/backup) page and the [Clocktower](#/help/clocktower) script.
 `
@@ -47,6 +47,7 @@ At the bottom right of every screen are:
 * **Reference** - rules, conditions, skills, languages and standard abilities. See [Rules reference](#/help/reference).
 * **Settings** - app-wide preferences. See [Settings](#/help/settings).
 * **About** - version information, and where to report bugs. See [About and feedback](#/help/about).
+* **Patreon** - opens the app's Patreon page, if you'd like to support development.
 
 The header at the top of each screen holds the buttons for whatever you're looking at - editing, exporting, deleting and so on. On a phone, these buttons show their icons only; hover over or long-press one to see what it does.
 `
@@ -58,7 +59,7 @@ const data: HelpTopic = {
 	summary: 'Your heroes and homebrew are saved in this browser.',
 	image: null,
 	content: `
-Everything you create - heroes, homebrew sourcebooks, the current session and your settings - is saved automatically in your browser's local storage. There's no account to create, and nothing is sent anywhere.
+Everything you create - heroes, homebrew sourcebooks, the current session and your settings - is saved automatically in your browser's local storage. There's no account to create, and nothing is sent anywhere, unless you choose to keep your data in Dropbox or the cloud.
 
 That has a couple of consequences worth knowing about:
 
@@ -69,6 +70,7 @@ To keep your work safe, or to move it to another device, you can:
 
 * Export a hero or a sourcebook as a data file, and import it elsewhere. See [Exporting and sharing a hero](#/help/hero-export) and [Sourcebooks](#/help/sourcebooks).
 * Download everything at once from the [Backup](#/help/backup) page.
+* Keep your data in your own Dropbox. See [Storing your data in Dropbox](#/help/dropbox).
 * If you're a Patreon supporter, keep your data in the cloud. See [Cloud storage](#/help/cloud).
 
 You can also install the app on your device from your browser's menu ("Install app" or "Add to Home Screen"). It then opens in its own window and works offline.

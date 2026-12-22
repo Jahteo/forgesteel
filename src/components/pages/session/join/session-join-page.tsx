@@ -4,7 +4,8 @@ import { LogoutOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/i
 import { PlayerAbilitiesModal, PlayerCreaturePage } from '@/components/modals/player-abilities/player-abilities-modal';
 import { PlayerConnection, getClientID, getPlayerJoinStatusText, usePlayerJoinContext } from '@/hooks/use-player-join';
 import { ReactNode, useEffect, useMemo, useState } from 'react';
-import { useHeroes, useOptions, useSourcebooks } from '@/contexts/data-context';
+import { TableLogic, TableViewer } from '@/logic/table-logic';
+import { useHeroes, useSourcebooks } from '@/contexts/data-context';
 import { Ability } from '@/models/ability';
 import { AbilityUseBar } from '@/components/panels/ability-use-bar/ability-use-bar';
 import { AppHeader } from '@/components/panels/app-header/app-header';
@@ -20,6 +21,7 @@ import { GroupColorDot } from '@/components/controls/group-color/group-color';
 import { HeaderText } from '@/components/controls/header-text/header-text';
 import { Hero } from '@/models/hero';
 import { HeroLogic } from '@/logic/hero-logic';
+import { Modal } from '@/components/modals/modal/modal';
 import { Monster } from '@/models/monster';
 import { PlayerChatLogic } from '@/logic/player-chat-logic';
 import { PlayerChatPanel } from '@/components/panels/player-chat/player-chat-panel';
@@ -27,8 +29,10 @@ import { PlayerRollLogic } from '@/logic/player-roll-logic';
 import { PlayerViewContent } from '@/components/panels/player-view-content/player-view-content';
 import { RollState } from '@/enums/roll-state';
 import { Sourcebook } from '@/models/sourcebook';
+import { TablePanel } from '@/components/panels/table/table-panel';
 import { Utils } from '@/utils/utils';
 import { useIsSmall } from '@/hooks/use-is-small';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { useParams } from 'react-router';
 
 import './session-join-page.scss';
@@ -80,7 +84,7 @@ const JoinPageFrame = (props: FrameProps) => {
 	return (
 		<ErrorBoundary>
 			<div className='session-join-page'>
-				<AppHeader subheader='Join a Session'>
+				<AppHeader subheader='Forge Steel'>
 					{props.header}
 				</AppHeader>
 				<ErrorBoundary>
@@ -107,7 +111,9 @@ interface JoinedProps {
 
 const Joined = (props: JoinedProps) => {
 	const isSmall = useIsSmall();
-	const { session, status, error, chat, participants, sendChat, sendRoll, heroes, claimHero, hero, rules, submitHero, submitResult, syncNotice, clearSyncNotice, leaveSession } = props.connection;
+	const { session, status, error, chat, table, participants, sendChat, sendRoll, heroes, claimHero, hero, rules, submitHero, submitResult, syncNotice, clearSyncNotice, leaveSession } = props.connection;
+	// Who's looking at the table: this player, as the hero they're playing (if any)
+	const viewer: TableViewer = { director: false, heroID: hero ? hero.id : null };
 	// This device's own heroes, any of which the player can bring into the campaign
 	const ownHeroes = useHeroes();
 	const ownSourcebooks = useSourcebooks();
@@ -123,7 +129,6 @@ const Joined = (props: JoinedProps) => {
 		[ hero, props.sourcebooks, ownSourcebooks ]
 	);
 	const [ choosingHero, setChoosingHero ] = useState(false);
-	const options = useOptions();
 	// The hero's abilities: the list open to pick one, and the one picked (with its edges or banes, and the minis chosen as its targets)
 	const [ choosingAbility, setChoosingAbility ] = useState(false);
 	// The list's tabs: the Abilities button opens it on their abilities, double-clicking their mini on their vitals
@@ -138,11 +143,11 @@ const Joined = (props: JoinedProps) => {
 	const [ actorID, setActorID ] = useState<string | null>(null);
 	const actors = useMemo(() => hero ? PlayerRollLogic.getActors(hero) : [], [ hero ]);
 	const actor = actors.find(a => a.id === actorID) ?? hero;
-	const getAbilities = (creature: Hero | Monster | null) => creature ? PlayerRollLogic.getUsableAbilities(creature, [ ...props.sourcebooks, ...ownSourcebooks ], options.shownStandardAbilities) : [];
+	const getAbilities = (creature: Hero | Monster | null) => creature ? PlayerRollLogic.getUsableAbilities(creature, [ ...props.sourcebooks, ...ownSourcebooks ]) : [];
 	const abilities = useMemo(
 		() => getAbilities(actor),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[ actor, props.sourcebooks, ownSourcebooks, options.shownStandardAbilities ]
+		[ actor, props.sourcebooks, ownSourcebooks ]
 	);
 	// The ability being used, once whoever's using it (with it) is here
 	const pickActor = usingPick ? (actors.find(a => a.id === (usingPick.actorID ?? hero?.id)) ?? null) : null;
@@ -169,6 +174,30 @@ const Joined = (props: JoinedProps) => {
 
 	// Whether this player has sent an X-card, to tell them it's gone
 	const [ xCardSent, setXCardSent ] = useState(false);
+	// On a phone, whether the table is open
+	const [ showingTable, setShowingTable ] = useState(false);
+	const isNarrow = useMediaQuery('(max-width: 767px)');
+	const tableWaiting = TableLogic.getWaitingCount(table, viewer);
+	// The table shows while anything is on it, the party's hero tokens included
+	const heroTokens = props.connection.heroTokens;
+	const showTable = (table.length > 0) || (heroTokens > 0);
+
+	const getTablePanel = () => (
+		<TablePanel
+			items={table}
+			viewer={viewer}
+			sourcebooks={[ ...props.sourcebooks, ...ownSourcebooks ]}
+			disabled={status !== 'connected'}
+			characteristics={chatHero ? chatHero.characteristics : null}
+			onRoll={sendRoll}
+			onRollInitiative={props.connection.sendInitiativeRoll}
+			onVote={props.connection.sendPollVote}
+			onTake={hero ? props.connection.sendItemTake : undefined}
+			heroTokens={props.connection.heroTokens}
+			tokenHeroes={hero ? [ { id: hero.id, name: hero.name || 'Unnamed Hero' } ] : []}
+			onSpendHeroTokens={hero ? (_heroID, spend) => props.connection.sendHeroTokenSpend(spend) : undefined}
+		/>
+	);
 	const sendXCard = () => {
 		props.connection.sendXCard();
 		setXCardSent(true);
@@ -328,6 +357,21 @@ const Joined = (props: JoinedProps) => {
 				}
 				<div className='session-join-body'>
 					<div className='session-join-main'>
+						{
+							// On a phone there's no room for the table beside the map: a bar says what's on it, and opens it
+							showTable && isNarrow ?
+								<div className='session-join-table-bar' data-waiting={tableWaiting > 0 || undefined}>
+									<span>
+										<b>Table</b>: {[
+											heroTokens > 0 ? (heroTokens === 1 ? '1 hero token' : `${heroTokens} hero tokens`) : null,
+											table.length > 0 ? (table.length === 1 ? '1 item' : `${table.length} items`) : null,
+											tableWaiting > 0 ? `${tableWaiting} waiting on you` : null
+										].filter(Boolean).join(', ')}
+									</span>
+									<Button size='small' type={tableWaiting > 0 ? 'primary' : 'default'} onClick={() => setShowingTable(true)}>Open</Button>
+								</div>
+								: null
+						}
 						<div className='session-join-content'>
 							{
 								session ?
@@ -375,22 +419,33 @@ const Joined = (props: JoinedProps) => {
 								: null
 						}
 					</div>
+					{
+						showTable && !isNarrow ?
+							<div className='session-join-table'>
+								{getTablePanel()}
+							</div>
+							: null
+					}
 					<div className='session-join-chat'>
 						<HeaderText>Chat</HeaderText>
 						<PlayerChatPanel
 							entries={chat}
 							selfID={clientID}
+							viewer={viewer}
 							recipients={PlayerChatLogic.getRecipients(participants, clientID)}
 							disabled={status !== 'connected'}
 							hero={chatHero}
 							onSend={sendChat}
 							onRoll={sendRoll}
-							onRollInitiative={props.connection.sendInitiativeRoll}
+							sourcebooks={[ ...props.sourcebooks, ...ownSourcebooks ]}
 							heroes={hero ? [ hero ] : []}
 						/>
 					</div>
 				</div>
 			</div>
+			<Drawer open={showingTable && isNarrow && showTable} onClose={() => setShowingTable(false)} closeIcon={null} size={500} destroyOnHidden={true}>
+				<Modal content={getTablePanel()} onClose={() => setShowingTable(false)} />
+			</Drawer>
 			<Drawer open={choosingAbility && canUseAbilities && !finished} onClose={() => setChoosingAbility(false)} closeIcon={null} size={500} destroyOnHidden={true}>
 				{
 					actor ?

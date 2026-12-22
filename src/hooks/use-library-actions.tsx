@@ -32,6 +32,7 @@ import { Perk } from '@/models/perk';
 import { Plot } from '@/models/plot';
 import { Project } from '@/models/project';
 import { ReactNode } from 'react';
+import { RegionMap } from '@/models/region-map';
 import { SourcebookLogic } from '@/logic/sourcebook-logic';
 import { SubClass } from '@/models/subclass';
 import { TacticalMap } from '@/models/tactical-map';
@@ -58,7 +59,9 @@ export const useLibraryActions = (props: Props) => {
 	const builtInSourcebooks = useBuiltInSourcebooks();
 	const sourcebooks = useSourcebooks();
 
-	const createLibraryElement = (kind: SourcebookElementKind, sourcebookID: string, original: Element | null) => {
+	// Adds a new element (a copy of the original, if there is one) to a homebrew sourcebook, then opens it in the editor,
+	// or (with then set to 'show', for something already complete, like a generated map or a premade encounter) just shows it
+	const createLibraryElement = (kind: SourcebookElementKind, sourcebookID: string, original: Element | null, then: 'edit' | 'show' = 'edit') => {
 		const createAdventure = (original: Adventure | null, sourcebook: Sourcebook) => {
 			let adventure: Adventure;
 			if (original) {
@@ -439,6 +442,19 @@ export const useLibraryActions = (props: Props) => {
 			return sc.id;
 		};
 
+		const createRegionMap = (original: RegionMap | null, sourcebook: Sourcebook) => {
+			let map: RegionMap;
+			if (original) {
+				map = Utils.copy(original);
+				map.id = Utils.guid();
+			} else {
+				map = FactoryLogic.createRegionMap();
+			}
+
+			sourcebook.regionMaps.push(map);
+			return map.id;
+		};
+
 		const createTacticalMap = (original: TacticalMap | null, sourcebook: Sourcebook) => {
 			let map: TacticalMap;
 			if (original) {
@@ -542,6 +558,9 @@ export const useLibraryActions = (props: Props) => {
 			case 'project':
 				id = createProject(original as Project | null, sourcebook);
 				break;
+			case 'region-map':
+				id = createRegionMap(original as RegionMap | null, sourcebook);
+				break;
 			case 'subclass':
 				id = createSubClass(original as SubClass | null, sourcebook);
 				break;
@@ -557,7 +576,7 @@ export const useLibraryActions = (props: Props) => {
 		}
 
 		persistHomebrewSourcebook(sourcebook)
-			.then(() => navigation.goToLibraryEdit(kind, sourcebook.id, id));
+			.then(() => then === 'show' ? navigation.goToLibrary(kind, id) : navigation.goToLibraryEdit(kind, sourcebook.id, id));
 	};
 
 	// Heroes keep their own copy of the elements they use, so they need refreshing when a sourcebook they use changes
@@ -626,6 +645,9 @@ export const useLibraryActions = (props: Props) => {
 				break;
 			case 'project':
 				sourceSourcebook = SourcebookLogic.getProjectSourcebook(sourcebooks, element as Project);
+				break;
+			case 'region-map':
+				sourceSourcebook = SourcebookLogic.getRegionMapSourcebook(sourcebooks, element as RegionMap);
 				break;
 			case 'subclass':
 				sourceSourcebook = SourcebookLogic.getSubclassSourcebook(sourcebooks, element as SubClass);
@@ -720,6 +742,10 @@ export const useLibraryActions = (props: Props) => {
 				destinationSourcebook.projects.push(element as Project);
 				sourceSourcebook.projects = sourceSourcebook.projects.filter(x => x.id !== element.id);
 				break;
+			case 'region-map':
+				destinationSourcebook.regionMaps.push(element as RegionMap);
+				sourceSourcebook.regionMaps = sourceSourcebook.regionMaps.filter(x => x.id !== element.id);
+				break;
 			case 'subclass':
 				destinationSourcebook.subclasses.push(element as SubClass);
 				sourceSourcebook.subclasses = sourceSourcebook.subclasses.filter(x => x.id !== element.id);
@@ -802,6 +828,9 @@ export const useLibraryActions = (props: Props) => {
 					break;
 				case 'project':
 					sourcebook.projects = sourcebook.projects.filter(x => x.id !== element.id);
+					break;
+				case 'region-map':
+					sourcebook.regionMaps = sourcebook.regionMaps.filter(x => x.id !== element.id);
 					break;
 				case 'subclass':
 					sourcebook.subclasses = sourcebook.subclasses.filter(x => x.id !== element.id);
@@ -899,6 +928,9 @@ export const useLibraryActions = (props: Props) => {
 					break;
 				case 'project':
 					sourcebook.projects = sourcebook.projects.map(x => x.id === element.id ? element : x) as Project[];
+					break;
+				case 'region-map':
+					sourcebook.regionMaps = sourcebook.regionMaps.map(x => x.id === element.id ? element : x) as RegionMap[];
 					break;
 				case 'subclass':
 					sourcebook.subclasses = sourcebook.subclasses.map(x => x.id === element.id ? element : x) as SubClass[];
@@ -1073,6 +1105,10 @@ export const useLibraryActions = (props: Props) => {
 				sourcebook.projects.push(element as Project);
 				sourcebook.projects = Collections.sort<Element>(sourcebook.projects, item => item.name) as Project[];
 				break;
+			case 'region-map':
+				sourcebook.regionMaps.push(element as RegionMap);
+				sourcebook.regionMaps = Collections.sort<Element>(sourcebook.regionMaps, item => item.name) as RegionMap[];
+				break;
 			case 'subclass':
 				sourcebook.subclasses.push(element as SubClass);
 				sourcebook.subclasses = Collections.sort<Element>(sourcebook.subclasses, item => item.name) as SubClass[];
@@ -1124,7 +1160,7 @@ export const useLibraryActions = (props: Props) => {
 
 		if (code.length > MAX_CHAT_CODE_LENGTH) {
 			notify.warning({
-				title: `${element.name || Format.capitalize(kind)} Copied`,
+				title: `${element.name || Format.elementKind(kind)} Copied`,
 				description: `The code is in your clipboard, but at ${code.length} characters it is too long for one message in most chat apps. Send it in two parts for the recipient to paste one after the other, or use Export as Data instead.`,
 				placement: 'top'
 			});
@@ -1132,7 +1168,7 @@ export const useLibraryActions = (props: Props) => {
 		}
 
 		notify.info({
-			title: `${element.name || Format.capitalize(kind)} Copied`,
+			title: `${element.name || Format.elementKind(kind)} Copied`,
 			description: kind === 'encounter'
 				? 'A code for this encounter is now in your clipboard; anyone you send it to can paste it into their library.'
 				: `A code for this ${kind} is now in your clipboard; anyone you send it to can paste it into their hero.`,
@@ -1141,13 +1177,13 @@ export const useLibraryActions = (props: Props) => {
 	};
 
 	const exportLibraryElementData = (category: string, element: Element) => {
-		const name = element.name || `Unnamed ${Format.capitalize(category.split('-').join(' '))}`;
+		const name = element.name || `Unnamed ${Format.elementKind(category)}`;
 
 		Utils.exportData(name, element, category);
 	};
 
 	const exportLibraryElementImage = (category: string, element: Element) => {
-		const name = element.name || `Unnamed ${Format.capitalize(category.split('-').join(' '))}`;
+		const name = element.name || `Unnamed ${Format.elementKind(category)}`;
 
 		const pageIds: string[] = [];
 		document.querySelectorAll(`[id^=${category.toLowerCase()}-${element.id}-page]`).forEach(elem => pageIds.push(elem.id));
@@ -1158,7 +1194,7 @@ export const useLibraryActions = (props: Props) => {
 	const exportLibraryElementPdf = (category: string, element: Element, resolution: 'standard' | 'high') => {
 		setSpinning(true);
 		Utils.wait(500).then(() => {
-			const name = element.name || `Unnamed ${Format.capitalize(category.split('-').join(' '))}`;
+			const name = element.name || `Unnamed ${Format.elementKind(category)}`;
 
 			const pageIds: string[] = [];
 			document.querySelectorAll(`[id^=${category.toLowerCase()}-${element.id}-page]`).forEach(elem => pageIds.push(elem.id));

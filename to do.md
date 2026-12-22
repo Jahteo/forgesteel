@@ -4,7 +4,6 @@
 
 * Encounter Builder:
   * Set number of squares for per-square terrain
-* Regional Maps
 * Have ability to create handout sheets with items, followers, etc
 
 ### Session
@@ -20,7 +19,3 @@
   * When rolling dice, show 3D animated dice on the table
     * Ideally each player would see the SAME animation, even though their tables might have different dimensions
     * Players should be able to specify colours for their dice
-
-### Ideas
-
-* Add a way to load / save data from a remote folder / OneDrive / Google Docs / iCloud

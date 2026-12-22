@@ -9,7 +9,7 @@ const faqMissingContent: HelpTopic = {
 	content: `
 If something you expect to see isn't there, it's almost always down to which sourcebooks are switched on. Work through these:
 
-**In the hero builder**: each hero has its own list of sourcebooks. If a third-party class, or your director's homebrew ancestry, isn't offered, open the **Start** page of the builder (or **Hero Options** on the hero sheet) and switch its sourcebook on. See [Choosing sourcebooks](#/help/hero-sourcebooks).
+**In the hero builder**: each hero has its own list of sourcebooks. If a third-party class, or your director's homebrew ancestry, isn't offered, open the **Start** page of the builder (or **Options** on the hero sheet) and switch its sourcebook on. See [Choosing sourcebooks](#/help/hero-sourcebooks).
 
 **In the Library**: turn on the sourcebook toolbars from the **View** menu, and check that the sourcebook isn't hidden. See [Sourcebooks](#/help/sourcebooks).
 
@@ -21,7 +21,7 @@ If something you expect to see isn't there, it's almost always down to which sou
 
 **A search**: check the search box in the header - a forgotten search term hides everything that doesn't match.
 
-**A hero**: heroes can be hidden from their folder (click the eye icon to show them), or be in a different folder. If you made the hero on another device, or in another browser, it won't be here at all; see [Where your data lives](#/help/your-data).
+**A hero**: check the other folders on the Heroes screen, and the search box. A hero that's missing from the party overview or from an encounter may be inactive - its name is struck through; click its eye icon to make it active again. If you made the hero on another device, or in another browser, it won't be here at all; see [Where your data lives](#/help/your-data).
 `
 };
 
@@ -36,9 +36,9 @@ Each player's heroes are stored on their own device. For a director to add them 
 1. Each player opens their hero and clicks **Export**, then **Export as Data**. This saves a \`.ds-hero\` file.
 2. They send you the file - by email, chat or a shared drive.
 3. On the Heroes screen, click **Add**, then **Import Hero Files**, and pick the files. You can import several at once.
-4. Put the heroes in a folder together (on the **Details** page of the hero builder), and choose that folder under **Calculate difficulty based on these heroes**, in the **Encounter / Montage Difficulty** section of [Settings](#/help/settings).
+4. Put the heroes in a folder together (on the **Details** page of the hero builder), then, in [Settings](#/help/settings), choose that folder under **Start encounters with** in the **Encounter Runner** section, and under **Calculate difficulty based on these heroes** in the **Encounter / Montage Difficulty** section.
 
-When you start an encounter, the heroes in your party are added automatically.
+When you start an encounter, the active heroes in that folder are added automatically.
 
 Remember that these are copies. When a hero levels up or changes their equipment, they need to send you a new file. Importing a hero you already have adds it as a second hero, so delete the old version first.
 
@@ -54,7 +54,7 @@ const faqEncounterHeroes: HelpTopic = {
 	content: `
 When a director starts an encounter, the heroes in their party are added to it. Within the encounter, the director can track each hero's stamina, conditions, heroic resource and so on, just as the player would on their own hero sheet.
 
-When the director **finishes** the encounter, each hero's state from the encounter - their stamina, recoveries, conditions and resources - is saved back to the hero on the director's device, along with any **victories**, **wealth**, **renown** and **hero tokens** awarded.
+When the director **finishes** the encounter, each hero's state from the encounter - their stamina, recoveries, conditions and resources - is saved back to the hero on the director's device, along with any **victories**, **wealth** and **renown** awarded. Any **hero tokens** awarded go to the party's pool, on the table.
 
 This only affects the director's copy of the hero. Players using the app on their own devices track their own heroes; the two aren't connected. Most groups pick one approach: either the director tracks everyone during combat, or each player tracks their own hero and tells the director when something changes.
 `
@@ -95,7 +95,7 @@ When players join your session from their own devices, each device connects dire
 
 On those networks, the device connects through a **relay server** instead, which passes everything between the two devices. That usually works, but occasionally it can't: the relay can't be reached from that network, or it has used up its monthly allowance.
 
-When a device can't connect either way, it shows an error saying it **could not connect** to the other device.
+When a device can't connect either way, it shows a warning saying it **couldn't connect** to the director's device.
 
 **What to do**:
 
@@ -117,15 +117,15 @@ Because your data is stored in your browser, a few things can make it disappear:
 
 * Visit the [Backup](#/help/backup) page from time to time and download your heroes and sourcebooks. It only takes a moment.
 * Export heroes you care about, and homebrew sourcebooks you've put work into.
-* If you're a Patreon supporter, use [cloud storage](#/help/cloud), which keeps your data on the server.
+* Keep your data in [Dropbox](#/help/dropbox), or if you're a Patreon supporter, use [cloud storage](#/help/cloud), which keeps your data on the server.
 
 **If your data has gone**:
 
 * Check you're using the same browser, on the same device, and not a private window.
 * If you have a backup, import the hero files on the Heroes screen, and the sourcebook files from the **Homebrew** toolbar in the Library.
-* If you used cloud storage, check that you're still connected under **Connections** in [Settings](#/help/settings).
+* If you used Dropbox or cloud storage, check that you're still connected under **Connections** in [Settings](#/help/settings). If you used Dropbox, your heroes and sourcebooks are also files in **Apps / Forge Steel** in your Dropbox, which you can import by hand.
 
-Unfortunately, if there's no backup and no cloud copy, there's no way to get the data back - nothing is stored anywhere else.
+Unfortunately, if there's no backup and no Dropbox or cloud copy, there's no way to get the data back - nothing is stored anywhere else.
 `
 };
 
@@ -139,7 +139,7 @@ const faqErrors: HelpTopic = {
 
 **Part of the screen shows an error**: Forge Steel tries to keep a problem contained, so if one panel fails, the rest of the app still works. Try going back and opening it again.
 
-**Reporting a bug**: click **About** at the bottom right of the screen, then **Report a bug, or suggest a feature**. Say what you were doing, what you expected, and what happened instead. If it's to do with a particular hero or piece of homebrew, attaching the exported file helps a lot. See [About and feedback](#/help/about).
+**Reporting a bug**: click **About** at the bottom right of the screen, then follow the link for reporting a bug or suggesting a feature. Say what you were doing, what you expected, and what happened instead. If it's to do with a particular hero or piece of homebrew, attaching the exported file helps a lot. See [About and feedback](#/help/about).
 
 **Getting the latest version**: the app updates itself. If you've heard about a new feature and can't see it, close the app (or every tab it's open in) and open it again. The version number is shown in the **About** panel.
 

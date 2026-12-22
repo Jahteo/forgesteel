@@ -68,6 +68,8 @@ import { PerkPanel } from '@/components/panels/elements/perk-panel/perk-panel';
 import { Project } from '@/models/project';
 import { ProjectPanel } from '@/components/panels/elements/project-panel/project-panel';
 import { RecentLogic } from '@/logic/recent-logic';
+import { RegionMap } from '@/models/region-map';
+import { RegionMapPanel } from '@/components/panels/elements/region-map-panel/region-map-panel';
 import { SearchBox } from '@/components/controls/text-input/text-input';
 import { SelectorRow } from '@/components/panels/selector-row/selector-row';
 import { SharedElementKind } from '@/logic/sharing-logic';
@@ -100,7 +102,7 @@ interface Props {
 	deleteHomebrewSourcebook: (sourcebook: Sourcebook) => Promise<void>;
 	showMonster: (monster: Monster) => void;
 	showEncounterTools: (encounter: Encounter, tool: string) => void;
-	createElement: (kind: SourcebookElementKind, sourcebookID: string, element: Element | null) => void;
+	createElement: (kind: SourcebookElementKind, sourcebookID: string, element: Element | null, then?: 'edit' | 'show') => void;
 	importElement: (kind: SourcebookElementKind, sourcebookID: string, element: Element) => void;
 	moveElement: (kind: SourcebookElementKind, sourcebookID: string, element: Element) => void;
 	deleteElement: (kind: SourcebookElementKind, sourcebookID: string, element: Element) => void;
@@ -112,6 +114,7 @@ interface Props {
 	startMontage: (montage: Montage) => void;
 	startNegotiation: (negotiation: Negotiation) => void;
 	startMap: (map: TacticalMap) => void;
+	startRegionMap: (map: RegionMap) => void;
 }
 
 export const LibraryListPage = (props: Props) => {
@@ -238,6 +241,9 @@ export const LibraryListPage = (props: Props) => {
 			case 'project':
 				list = LibraryLogic.getProjects(getSourcebooks(), searchTerm, showProjectsFromImbuements, showProjectsFromItems);
 				break;
+			case 'region-map':
+				list = LibraryLogic.getRegionMaps(getSourcebooks(), searchTerm);
+				break;
 			case 'subclass':
 				list = LibraryLogic.getSubclasses(getSourcebooks(), searchTerm, showSubclassesFromClasses);
 				break;
@@ -269,6 +275,9 @@ export const LibraryListPage = (props: Props) => {
 				break;
 			case 'tactical-map':
 				props.startMap(element as TacticalMap);
+				break;
+			case 'region-map':
+				props.startRegionMap(element as RegionMap);
 				break;
 		}
 	};
@@ -378,6 +387,9 @@ export const LibraryListPage = (props: Props) => {
 				case 'project':
 					getPanel = (element: Element) => <ProjectPanel key={element.id} project={element as Project} sourcebooks={props.sourcebooks} mode={PanelMode.Full} />;
 					break;
+				case 'region-map':
+					getPanel = (element: Element) => <RegionMapPanel key={element.id} map={element as RegionMap} display='view' sourcebooks={directorSourcebooks} onStart={startAdventureElement} />;
+					break;
 				case 'subclass':
 					getPanel = (element: Element) => <SubclassPanel key={element.id} subclass={element as SubClass} sourcebooks={props.sourcebooks} mode={PanelMode.Full} />;
 					break;
@@ -468,7 +480,7 @@ export const LibraryListPage = (props: Props) => {
 				return <MonsterInfo monster={element as Monster} />;
 			}
 
-			const name = element.name || `Unnamed ${Format.capitalize(category.split('-').join(' '))}`;
+			const name = element.name || `Unnamed ${Format.elementKind(category)}`;
 
 			if (category === 'encounter') {
 				return (
@@ -608,6 +620,10 @@ export const LibraryListPage = (props: Props) => {
 				label: 'Negotiations'
 			},
 			{
+				kind: 'region-map',
+				label: 'Regional Maps'
+			},
+			{
 				kind: 'tactical-map',
 				label: 'Tactical Maps'
 			},
@@ -685,6 +701,7 @@ export const LibraryListPage = (props: Props) => {
 			return {
 				type: 'dropdown',
 				label: isSmall ? undefined : 'Extend',
+				tooltip: 'Extend',
 				icon: <PlusOutlined />,
 				popover: (
 					<div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '300px' }}>
@@ -721,6 +738,7 @@ export const LibraryListPage = (props: Props) => {
 					return {
 						type: 'button',
 						label: isSmall ? undefined : 'Start',
+						tooltip: 'Start',
 						icon: <PlayCircleOutlined />,
 						onClick: () => props.startEncounter(element as Encounter)
 					} as ButtonConfig;
@@ -728,6 +746,7 @@ export const LibraryListPage = (props: Props) => {
 					return {
 						type: 'button',
 						label: isSmall ? undefined : 'Start',
+						tooltip: 'Start',
 						icon: <PlayCircleOutlined />,
 						onClick: () => props.startMontage(element as Montage)
 					} as ButtonConfig;
@@ -735,6 +754,7 @@ export const LibraryListPage = (props: Props) => {
 					return {
 						type: 'button',
 						label: isSmall ? undefined : 'Start',
+						tooltip: 'Start',
 						icon: <PlayCircleOutlined />,
 						onClick: () => props.startNegotiation(element as Negotiation)
 					} as ButtonConfig;
@@ -742,8 +762,17 @@ export const LibraryListPage = (props: Props) => {
 					return {
 						type: 'button',
 						label: isSmall ? undefined : 'Start',
+						tooltip: 'Start',
 						icon: <PlayCircleOutlined />,
 						onClick: () => props.startMap(element as TacticalMap)
+					} as ButtonConfig;
+				case 'region-map':
+					return {
+						type: 'button',
+						label: isSmall ? undefined : 'Start',
+						tooltip: 'Start',
+						icon: <PlayCircleOutlined />,
+						onClick: () => props.startRegionMap(element as RegionMap)
 					} as ButtonConfig;
 			}
 
@@ -755,6 +784,7 @@ export const LibraryListPage = (props: Props) => {
 				return {
 					type: 'dropdown',
 					label: isSmall ? undefined : 'Homebrew',
+					tooltip: 'Homebrew',
 					icon: <CopyOutlined />,
 					popover: (
 						<Alert
@@ -773,6 +803,7 @@ export const LibraryListPage = (props: Props) => {
 				return {
 					type: 'dropdown',
 					label: isSmall ? undefined : 'Homebrew',
+					tooltip: 'Homebrew',
 					icon: <CopyOutlined />,
 					popover: (
 						<div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '300px', maxWidth: '400px' }}>
@@ -804,6 +835,7 @@ export const LibraryListPage = (props: Props) => {
 			return {
 				type: 'button',
 				label: isSmall ? undefined : 'Edit',
+				tooltip: 'Edit',
 				icon: <EditOutlined />,
 				onClick: () => navigation.goToLibraryEdit(category, sourcebook.id, element.id)
 			} as ButtonConfig;
@@ -817,6 +849,7 @@ export const LibraryListPage = (props: Props) => {
 			return {
 				type: 'dropdown',
 				label: isSmall ? undefined : 'Copy',
+				tooltip: 'Copy',
 				icon: <CopyOutlined />,
 				popover: (
 					<div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '300px' }}>
@@ -835,6 +868,7 @@ export const LibraryListPage = (props: Props) => {
 			return {
 				type: 'dropdown',
 				label: isSmall ? undefined : 'Move',
+				tooltip: 'Move',
 				icon: <ArrowRightOutlined />,
 				popover: (
 					<div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '300px' }}>
@@ -903,6 +937,7 @@ export const LibraryListPage = (props: Props) => {
 			return {
 				type: 'dropdown',
 				label: isSmall ? undefined : 'Export',
+				tooltip: 'Export',
 				icon: <UploadOutlined />,
 				popover: (
 					<div style={{ width: '310px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -1027,6 +1062,7 @@ export const LibraryListPage = (props: Props) => {
 
 		switch (category) {
 			case 'tactical-map':
+			case 'region-map':
 				return null;
 			case 'encounter':
 			case 'montage':

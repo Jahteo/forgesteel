@@ -1,4 +1,5 @@
-import { ChatAbilityCost, ChatEntry, ChatParticipant, ChatRoll, ChatRollRequest, RollSpec } from '@/models/player-chat';
+import { ChatAbilityCost, ChatEntry, ChatParticipant, ChatRoll, RollSpec } from '@/models/player-chat';
+import { TableActor, TableHero, TableItem, TableRollRequest } from '@/models/table';
 import { Ability } from '@/models/ability';
 import { AbilityData } from '@/data/ability-data';
 import { AbilityLogic } from '@/logic/ability-logic';
@@ -247,9 +248,9 @@ export class PlayerRollLogic {
 
 	/**
 	 * The abilities a creature can use at the table.
-	 * A hero: their own, the standard ones (those given), and their free strikes. A creature they control: its own abilities.
+	 * A hero: their own, all the standard ones, and their free strikes. A creature they control: its own abilities.
 	 */
-	static getUsableAbilities = (creature: Hero | Monster, sourcebooks: Sourcebook[], standardAbilityIDs: string[]): { ability: Ability, source: string }[] => {
+	static getUsableAbilities = (creature: Hero | Monster, sourcebooks: Sourcebook[]): { ability: Ability, source: string }[] => {
 		if (!CreatureLogic.isHero(creature)) {
 			return MonsterLogic.getFeatures(creature)
 				.filter(f => f.type === FeatureType.Ability)
@@ -257,7 +258,7 @@ export class PlayerRollLogic {
 		}
 		const hero = creature;
 		return [
-			...HeroLogic.getAbilities(hero, sourcebooks, standardAbilityIDs).map(a => ({ ability: a.ability, source: a.source })),
+			...HeroLogic.getAbilities(hero, sourcebooks, AbilityData.standardAbilities.map(a => a.id)).map(a => ({ ability: a.ability, source: a.source })),
 			{ ability: AbilityData.freeStrikeMelee, source: 'Standard' },
 			{ ability: AbilityData.freeStrikeRanged, source: 'Standard' }
 		];
@@ -284,6 +285,19 @@ export class PlayerRollLogic {
 			.filter(f => f.data.keywords.every(k => keywords.includes(k)))
 			.reduce((sum, f) => sum + f.data.modifier, 0);
 		return Math.max(customized.cost + modifier, 1);
+	};
+
+	/**
+	 * Whether a hero can use an ability right now, as far as its cost goes: it costs nothing, or they have enough heroic resource
+	 * (or their resource can go below zero, or they have none to pay with).
+	 */
+	static canAffordAbility = (ability: Ability, hero: Hero) => {
+		const amount = PlayerRollLogic.getAbilityCost(ability, hero);
+		const resource = HeroLogic.getHeroicResources(hero).find(r => r.type === 'heroic');
+		if ((amount <= 0) || !resource) {
+			return true;
+		}
+		return resource.canBeNegative || (resource.value >= amount);
 	};
 
 	/**
@@ -386,70 +400,53 @@ export class PlayerRollLogic {
 	};
 
 	/**
-	 * A chat entry for the director asking players for a roll, said to everyone; null if no one connected is asked.
-	 *
-	 * @param participants everyone connected
+	 * A table item for the director asking some heroes for a roll; null if no heroes are asked.
 	 */
-	static createRequestEntry = (from: ChatParticipant, spec: RollSpec, rollState: RollState, playerIDs: string[], participants: ChatParticipant[], now = Date.now()): ChatEntry | null => {
-		const players = participants.filter(p => playerIDs.includes(p.id) && (p.id !== from.id));
-		if (players.length === 0) {
+	static createRequestItem = (from: TableActor, spec: RollSpec, rollState: RollState, heroes: TableHero[], now = Date.now()): TableItem | null => {
+		if (heroes.length === 0) {
 			return null;
 		}
-		const request: ChatRollRequest = {
-			id: Utils.guid(),
-			spec: spec,
-			rollState: spec.kind === 'power' ? rollState : RollState.Standard,
-			players: players.map(p => ({ ...p })),
-			results: []
-		};
 		return {
 			id: Utils.guid(),
-			sentAt: now,
+			createdAt: now,
 			from: { ...from },
-			to: null,
-			text: '',
-			hero: null,
-			language: null,
-			request: request
-		};
-	};
-
-	/**
-	 * Whether a player has answered a request for a roll.
-	 */
-	static hasAnswered = (request: ChatRollRequest, participantID: string) => {
-		return (request.results ?? []).some(r => r.player.id === participantID);
-	};
-
-	/**
-	 * The requests for a roll a participant has been asked and not yet answered, oldest first.
-	 */
-	static getPending = (entries: ChatEntry[], participantID: string) => {
-		return entries
-			.map(e => e.request)
-			.filter((r): r is ChatRollRequest => !!r && r.players.some(p => p.id === participantID) && !PlayerRollLogic.hasAnswered(r, participantID));
-	};
-
-	/**
-	 * The chat entry holding a request this participant has been asked and not yet answered; null if there isn't one.
-	 */
-	static findPendingEntry = (entries: ChatEntry[], requestID: string, participantID: string) => {
-		return entries.find(e => e.request && (e.request.id === requestID) && e.request.players.some(p => p.id === participantID) && !PlayerRollLogic.hasAnswered(e.request, participantID)) ?? null;
-	};
-
-	/**
-	 * The request's entry with a player's roll added to it.
-	 */
-	static addResult = (entry: ChatEntry, player: ChatParticipant, hero: string | null, roll: ChatRoll): ChatEntry => {
-		if (!entry.request) {
-			return entry;
-		}
-		return {
-			...entry,
+			heroes: heroes.map(h => ({ ...h })),
 			request: {
-				...entry.request,
-				results: [ ...(entry.request.results ?? []), { player: { ...player }, hero: hero, roll: roll } ]
+				spec: spec,
+				rollState: spec.kind === 'power' ? rollState : RollState.Standard,
+				results: []
 			}
 		};
+	};
+
+	/**
+	 * Whether a hero has answered a request for a roll.
+	 */
+	static hasAnswered = (request: TableRollRequest, heroID: string) => {
+		return request.results.some(r => r.actor.heroID === heroID);
+	};
+
+	/**
+	 * Whether a hero has been asked for a roll, and hasn't made it yet.
+	 */
+	static canAnswer = (item: TableItem, heroID: string | null) => {
+		return !!item.request && !!heroID && item.heroes.some(h => h.id === heroID) && !PlayerRollLogic.hasAnswered(item.request, heroID);
+	};
+
+	/**
+	 * Whether every hero asked has rolled.
+	 */
+	static isFinished = (item: TableItem) => {
+		return !!item.request && item.heroes.every(h => PlayerRollLogic.hasAnswered(item.request!, h.id));
+	};
+
+	/**
+	 * The request with a hero's roll added to it.
+	 */
+	static addResult = (item: TableItem, actor: TableActor, roll: ChatRoll): TableItem => {
+		if (!item.request) {
+			return item;
+		}
+		return { ...item, request: { ...item.request, results: [ ...item.request.results, { actor: { ...actor }, roll: roll } ] } };
 	};
 }

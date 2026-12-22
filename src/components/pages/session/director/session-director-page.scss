@@ -16,6 +16,26 @@
 			background-color: var(--fs-surface);
 			display: flex;
 			flex-direction: column;
+
+			// The table, above the chat: as tall as what's on it, up to half the column
+			.session-director-page-table {
+				flex: 0 1 auto;
+				max-height: 50%;
+				min-height: 0;
+				display: flex;
+				flex-direction: column;
+
+				// With nothing else in the column (not hosting), it can have it all
+				&:only-child {
+					max-height: none;
+				}
+			}
+
+			// The chat has what the table leaves (not the whole column, which would squeeze the table)
+			.player-chat-panel {
+				flex: 1 1 0;
+				height: auto;
+			}
 		}
 
 		// On a narrow screen, it goes underneath instead
@@ -43,10 +63,35 @@
 			padding: 10px 20px;
 			background-color: var(--fs-chrome);
 			display: flex;
-			flex-direction: column;
 			align-items: center;
-			justify-content: center;
-			overflow-x: auto;
+			justify-content: space-between;
+			gap: 10px 20px;
+
+			// What's in progress, on the left; it scrolls when there's too much of it
+			.session-page-content-selector-options {
+				flex: 0 1 auto;
+				min-width: 0;
+				overflow-x: auto;
+			}
+
+			// Sharing, on the right: the button, or a warning (with the button) that nothing is being shared
+			.session-page-content-selector-sharing {
+				flex: 0 0 auto;
+
+				&.ant-alert {
+					padding: 4px 12px;
+				}
+			}
+
+			// On a narrow screen, sharing goes underneath
+			@media (max-width: 767px) {
+				flex-direction: column;
+				align-items: stretch;
+
+				.session-page-content-selector-sharing:not(.ant-alert) {
+					align-self: flex-end;
+				}
+			}
 		}
 
 		.session-page-content-container {

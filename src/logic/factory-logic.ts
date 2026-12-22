@@ -5,6 +5,7 @@ import { MapFog, MapFurniture, MapFurnitureKind, MapLight, MapMini, MapSticker, 
 import { MonsterFilter, TerrainFilter } from '@/models/filter';
 import { Montage, MontageChallenge, MontageSection } from '@/models/montage';
 import { Project, ProjectProgress } from '@/models/project';
+import { RegionMap, RegionMapPin } from '@/models/region-map';
 import { Terrain, TerrainRole } from '@/models/terrain';
 import { AbilityKeyword } from '@/enums/ability-keyword';
 import { Adventure } from '@/models/adventure';
@@ -120,7 +121,6 @@ export class FactoryLogic {
 			surges: 0,
 			victories: 0,
 			xp: 0,
-			heroTokens: 0,
 			renown: 0,
 			wealth: 1,
 			projectPoints: 0,
@@ -179,6 +179,7 @@ export class FactoryLogic {
 			negotiations: [],
 			perks: [],
 			projects: [],
+			regionMaps: [],
 			subclasses: [],
 			tacticalMaps: [],
 			terrain: [],
@@ -195,6 +196,9 @@ export class FactoryLogic {
 			montages: [],
 			negotiations: [],
 			tacticalMaps: [],
+			regionMaps: [],
+			table: [],
+			heroTokens: 0,
 			playerViewID: null,
 			campaigns: []
 		};
@@ -999,6 +1003,30 @@ export class FactoryLogic {
 		};
 	};
 
+	static createRegionMap = (): RegionMap => {
+		return {
+			id: Utils.guid(),
+			name: '',
+			description: '',
+			imageData: '',
+			pins: []
+		};
+	};
+
+	static createRegionMapPin = (x: number, y: number): RegionMapPin => {
+		return {
+			id: Utils.guid(),
+			name: '',
+			notes: '',
+			kind: 'settlement',
+			color: '',
+			x: x,
+			y: y,
+			hidden: false,
+			links: []
+		};
+	};
+
 	static createMapTile = (): MapTile => {
 		return {
 			id: Utils.guid(),
@@ -1225,9 +1253,6 @@ export class FactoryLogic {
 			shownStandardAbilities: [],
 			xpPerLevel: 16,
 			// Hero: Modern Sheet
-			singlePage: false,
-			showSkillsInGroups: false,
-			compactView: false,
 			abilityWidth: PanelWidth.Medium,
 			// Hero: Classic Sheet
 			includePlayState: false,
@@ -1250,6 +1275,7 @@ export class FactoryLogic {
 			showDefeatedCombatants: false,
 			// Tactical Maps
 			mapDistance: 'none',
+			mapGridHints: false,
 			// Encounter / Montage Difficulty
 			heroParty: '',
 			heroCount: 4,
@@ -1273,6 +1299,7 @@ export class FactoryLogic {
 			patreonConnected: false,
 			usePatreonWarehouse: false,
 			patreonConnections: [],
+			useDropbox: false,
 			dataSource: undefined
 		};
 	};

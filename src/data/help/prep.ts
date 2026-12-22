@@ -10,6 +10,7 @@ import encountersImage from '@/assets/help/encounters.png';
 import mapsImage from '@/assets/help/maps.png';
 import montagesImage from '@/assets/help/montages.png';
 import negotiationsImage from '@/assets/help/negotiations.png';
+import regionMapsImage from '@/assets/help/region-maps.png';
 
 const encounters: HelpTopic = {
 	id: 'encounters',
@@ -19,14 +20,15 @@ const encounters: HelpTopic = {
 	content: `
 Open the **Encounters** category of the Library to see your encounters, and the examples that come with the app. The list shows each encounter's difficulty, EV, and the party it was built for.
 
-An encounter has four tabs:
+An encounter has these tabs:
 
 * **Overview** - its description, its **difficulty** for your party, and its objective.
 * **Groups** - the monsters and terrain, group by group.
 * **Stat Blocks** - full stat blocks for everything in it.
+* **Treasure** - the items its monsters are carrying. This tab only appears when there are some.
 * **Malice** - the malice features the monsters can use.
 
-The difficulty is shown on a scale from trivial to extreme, along with the number of monsters, their total strength, and the victories the encounter is worth. It's calculated for the party under **Encounter / Montage Difficulty** in [Settings](#/help/settings) - either your active heroes, or a number and level of heroes you choose.
+The difficulty is shown on a scale from trivial to extreme, along with the number of monsters, their total strength, and the victories the encounter is worth. It's calculated for the party under **Encounter / Montage Difficulty** in [Settings](#/help/settings) - either the active heroes in one of your folders, or a number, level and victory count you choose.
 
 The **Minis** button lists the miniatures you'll need to run the encounter: how many of each monster, and their sizes.
 
@@ -57,7 +59,7 @@ At the top right, the difficulty bar shows the encounter's total EV against your
 
 Below that, the **Monsters** and **Terrain** tabs list everything in the Library. Search them, sort by name, EV or level, and click **+** to add one to the encounter - or drag it onto the group you want. **Preview** shows the finished encounter.
 
-The undo and redo buttons above the tabs step back and forward through your changes.
+The undo and redo buttons at the end of the left-hand tab bar step back and forward through your changes.
 `
 };
 
@@ -71,11 +73,11 @@ If you need an encounter right now, the app can make one for you.
 
 In the **Encounters** category of the Library, click **Add** and expand **Generate a random encounter**. Choose **Easy**, **Standard** or **Hard** and, optionally, one or more monster keywords - "undead", "goblin", "beast" and so on - to say what sort of monsters it should use. Click **Generate**.
 
-The new encounter is built for your party, as set under **Encounter / Montage Difficulty** in [Settings](#/help/settings). You can then edit it like any other encounter.
+The new encounter is built for your party, as set under **Encounter / Montage Difficulty** in [Settings](#/help/settings). It's added to your list, ready to run; click **Edit** to change it like any other encounter.
 
-You can also start from one of the **premade examples** in the same menu.
+You can also start from one of the **premade examples** in the same menu, which is added in the same way.
 
-To fill an encounter you've already started with random monsters, use the **Generate** button on the Monsters tab of the [encounter builder](#/help/encounter-builder).
+A new encounter with no monsters in it yet offers the same thing on the Monsters tab of the [encounter builder](#/help/encounter-builder): under **Start from a budget**, choose a difficulty and click **Generate**.
 `
 };
 
@@ -130,14 +132,14 @@ Open the **Tactical Maps** category of the Library to see your maps. To make a n
 
 * **Create** a blank map and draw it yourself.
 * **Use a battlemap** - upload an image, or an animated video, and set how many squares wide and high it is. A grid is laid over it.
-* **Generate a random map** - choose a kind of map: a dungeon, cavern, building, town streets, harbour, sewers, temple, graveyard, war camp, ship, mine, fortress, ruins, farmstead, wilderness (forest, snow, desert, swamp or volcanic) or starship (intact or derelict). Set its size, and you get a finished map - furnished, lit and decorated - ready to edit.
+* **Generate a random map** - choose a kind of map: a dungeon, cavern, building, town streets, harbour, sewers, temple, graveyard, war camp, ship, mine, fortress, ruins, farmstead, wilderness (forest, snow, desert, swamp or volcanic) or starship (intact or derelict). Set its size, and you get a finished map - furnished, lit and decorated - added to your list and ready to use; click **Edit** to change it.
 
 Maps are drawn in an illustrated style, with textured floors, walls and lighting.
 
-In the map builder, the toolbar has a mode for each kind of thing you can add:
+In the map builder, the map has a border of empty squares round it, so you can add to it past its edges. The toolbar has a mode for each kind of thing you can add:
 
 * **Map** - the map as a whole: rotate it, or clear it.
-* **Tiles** - floors of different kinds: flagstones, grass, water, ice, and so on. Choose **Destroy**, then click a square of floor (or drag across several), to knock a hole in it, leaving rubble behind. Pictures and round floors can't be broken up.
+* **Tiles** - floors of different kinds: flagstones, grass, water, ice, and so on. Choose **Add**, then drag across squares to make a rectangle of floor; or choose **Outline** at the bottom of the map, then click corners one after another to draw a floor of any shape, finishing by clicking the first corner again. A selected floor has handles for reshaping it: drag a square handle to move a corner, or a round one to bend that side into a curve. Double-click a corner to take it away, or the round handle on a straight side to add a corner there (on a curved side, it straightens it). A shaped floor covers each square more than half inside its outline. Choose **Destroy**, then click a square of floor (or drag across several), to knock a hole in it, leaving rubble behind. Pictures, round floors and shaped floors can't be broken up.
 * **Walls** - walls, doors, windows, bars and hedges. Select a wall and click its options button to set:
     * **Blocks movement** - whether connected players can move their minis through it. A curtain can be walked through; most other walls can't.
     * **Blocks line-of-sight** - whether light passes through it. Windows, bars and fences let light through; most other walls don't.
@@ -146,6 +148,8 @@ In the map builder, the toolbar has a mode for each kind of thing you can add:
     * **Draw as broken** - for windows and stained glass: the glass is drawn smashed, with shards on the floor.
 
     Choosing a wall's type sets whether it blocks movement and line of sight to suit it, so change these after choosing the type. **Draw as open** and **Draw as broken** only change how the wall looks: to let players through an open door, or light through it, turn off **Blocks movement** or **Blocks line-of-sight** as well.
+
+    To draw a wall, choose **Add** and drag from one corner of a square to another. Dragging between corners that aren't in line draws a wall at an angle; choose **Curved** at the bottom of the map first to draw a curve instead (between corners that are in line, the curve bulges out from the grid line). A selected wall can be switched between straight and curved, and a curve can be turned to bend the other way, or bent further by dragging its round handle. However they're drawn, walls at an angle and curves block movement along the edges of the squares they pass through (a bulge blocks the outline of the squares more than half inside it), so the grid still works as normal. To see these edges, and which squares a curved floor takes in, as faint dashed lines, turn them on in **Settings**, under **Tactical Maps**.
 
     To smash through a wall, choose **Destroy**, then click it: a square's length of it is knocked out, leaving a gap strewn with rubble (or broken glass, for a window). Only straight walls can be cut.
 * **Overlays** - zones such as difficult terrain, hazards and areas of effect.
@@ -157,7 +161,30 @@ Select an item, then drag it on the map to move it. You can also change its prop
 
 Click **Start** to add the map to the session. There you get two more modes: **Minis**, to place tokens for the heroes, monsters and terrain from your encounters, and **Fog**, to hide parts of the map from your players and reveal it as they explore. See [The second screen](#/help/second-screen).
 
-How big the squares are drawn is set under **Tactical Maps** in [Settings](#/help/settings), separately for your view and the second screen.
+In the map builder, **Zoom** (in **Map** mode) sets how big the squares are drawn, or fits the map to the window. Everywhere else, the map is sized to fit the space it has.
+`
+};
+
+const regionMaps: HelpTopic = {
+	id: 'region-maps',
+	title: 'Regional maps',
+	summary: 'Pinning places of interest on a map of the wider world.',
+	image: regionMapsImage,
+	content: `
+A regional map is a picture of a wider area - a kingdom, a stretch of wilderness, a city - with places of interest pinned on it. There's no grid: it's for finding the way, not for fights (use a [tactical map](#/help/maps) for those).
+
+Open the **Regional Maps** category of the Library to see your regional maps. To make one, click **Add**, then **Create**, and choose a picture: a map from a published setting, one you've drawn, or one from a map-making tool. Large pictures are shrunk a little when they're loaded, to keep what's saved a sensible size.
+
+In the regional map builder:
+
+* **Drag** the map to move around it, and use the mouse wheel (or pinch, on a touch screen) to zoom in and out. **Fit** shows the whole map.
+* Choose **Add place**, then click on the map, to pin a place of interest there. Its details open alongside: give it a name, choose what kind of place it is (a village, city, castle, dungeon, cave, ruin, temple, landmark, camp, danger, treasure, or something else), change its color, and add notes.
+* Drag a place's pin to move it. Click a pin to see or change its details, or to remove it.
+* **Find a place** picks a place by name and moves the map to it.
+* Turn off **Shown to players** to hide a place from your players until the heroes find it. Hidden places are drawn faintly, with a dashed outline.
+* Click **Link to...** to link a place to what happens there: a plot point from one of your adventures, an encounter, a montage, a negotiation or a tactical map. A place can have as many links as you like. Clicking a place then lists them: click the info button to read a plot point (and move on to the points inside it or linked from it) or to see an encounter, montage or negotiation; click the start button to start it in the session. Your players never see links.
+
+Click **Start** to add the regional map to the session. You can still add, move and change places there, and reveal hidden places as the heroes discover them. Starting something a place links to adds it to the session alongside the map. To show the map to your players, share it from the **Sharing** button on the Session screen; they see the map, and the places you haven't hidden, but they can't change anything. While a regional map is shared, you and your players can press and hold anywhere on it to ping that spot, just as on a tactical map. See [The second screen](#/help/second-screen).
 `
 };
 
@@ -227,7 +254,7 @@ The app compares the encounter's strength against a **budget** for your party. E
 
 For example, four 1st-level heroes are worth 24 EV, so an encounter of 24 to 30 EV is standard for them.
 
-The difficulty bar in the [encounter builder](#/help/encounter-builder) shows where your encounter falls, and how much EV would move it up or down a step. An encounter's **objective** can change its difficulty as well; see [Encounter objectives](#/help/encounter-objectives).
+The difficulty bar in the [encounter builder](#/help/encounter-builder) shows where your encounter falls, and how much more EV would move it up a step; hover over a band to see its EV range. An encounter's **objective** can change its difficulty as well; see [Encounter objectives](#/help/encounter-objectives).
 
 **Which party?** Difficulty is worked out for the party under **Encounter / Montage Difficulty** in [Settings](#/help/settings). You can use the heroes in one of your folders, or just give a number of heroes, their level and their victories - useful when you're preparing for a group whose heroes aren't in the app. A hero with a retainer counts as an extra hero.
 
@@ -243,11 +270,11 @@ const encounterGroups: HelpTopic = {
 	content: `
 In an encounter, monsters are arranged into **groups**. A group takes its turn together - in **DRAW STEEL**, the director activates a group of monsters at a time - so it's worth putting monsters that will fight together in the same group.
 
-In the [encounter builder](#/help/encounter-builder), each group shows its total EV. Add a monster to a group by dragging it there, or by clicking **+**. While you're running the encounter you can also **duplicate** a group, or move monsters from one group to another.
+In the [encounter builder](#/help/encounter-builder), each group shows its total EV. Add a monster to a group by dragging it there, or by clicking **+**. The buttons on a group duplicate it, move it up or down, or delete it, and a monster's **...** menu moves or copies it to another group. You can do the same while you're running the encounter.
 
-**Minions** come in **squads**. When you add a minion, you get a squad of them; use **-** and **+** to change its size. While you're running the encounter, a squad shares a single stamina pool, and can be given a **captain** - another monster, who gives the squad the benefit listed in the minions' **With Captain** entry.
+**Minions** come in **squads**. When you add a minion, you get a squad of them; use **-** and **+** to change how many squads there are. To change the number of minions in a squad, click **Adjust** and open **Minion Count**. While you're running the encounter, a squad shares a single stamina pool, and can be given a **captain** - another monster, who gives the squad the benefit listed in the minions' **With Captain** entry.
 
-When you run the encounter, each group can also have:
+Click a group's **Edit Group** button (or open the group while you're running the encounter) to give it:
 
 * A **name** and a **colour** - the colour is used to ring the group's tokens on a tactical map, so you can tell your goblins apart.
 * A **faction** - enemy, or **ally**. Allies fight on the heroes' side, and take their turns during the heroes' part of the round.
@@ -295,6 +322,7 @@ export const prepSection: HelpSection = {
 		montages,
 		negotiations,
 		maps,
+		regionMaps,
 		adventures
 	]
 };

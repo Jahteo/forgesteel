@@ -39,6 +39,7 @@ import { Options } from '@/models/options';
 import { PanelWidth } from '@/enums/panel-width';
 import { Perk } from '@/models/perk';
 import { PlotContentReference } from '@/models/plot';
+import { RegionMap } from '@/models/region-map';
 import { ResourceGainFrequency } from '@/enums/resource-gain-frequency';
 import { Session } from '@/models/session';
 import { SheetPageSize } from '@/enums/sheet-page-size';
@@ -155,6 +156,10 @@ export class UpdateLogic {
 
 		if (settings.patreonConnections === undefined) {
 			settings.patreonConnections = [];
+		}
+
+		if (settings.useDropbox === undefined) {
+			settings.useDropbox = false;
 		}
 	};
 
@@ -786,13 +791,11 @@ export class UpdateLogic {
 			options.xpPerLevel = 16;
 		}
 
-		if (options.singlePage === undefined) {
-			options.singlePage = false;
-		}
-
-		if (options.compactView === undefined) {
-			options.compactView = false;
-		}
+		// The 'single page' and 'compact' views of the hero sheet have been removed; skills are now always shown by list
+		const removed = options as unknown as Record<string, unknown>;
+		delete removed.singlePage;
+		delete removed.compactView;
+		delete removed.showSkillsInGroups;
 
 		if (options.abilityWidth === undefined) {
 			options.abilityWidth = PanelWidth.Medium;
@@ -878,6 +881,10 @@ export class UpdateLogic {
 			options.mapDistance = 'none';
 		}
 
+		if (options.mapGridHints === undefined) {
+			options.mapGridHints = false;
+		}
+
 		if (options.shownStandardAbilities === undefined) {
 			options.shownStandardAbilities = [];
 		}
@@ -931,6 +938,20 @@ export class UpdateLogic {
 		}
 
 		session.tacticalMaps.forEach(UpdateLogic.updateTacticalMap);
+
+		if (session.regionMaps === undefined) {
+			session.regionMaps = [];
+		}
+
+		session.regionMaps.forEach(UpdateLogic.updateRegionMap);
+
+		if (session.table === undefined) {
+			session.table = [];
+		}
+
+		if (session.heroTokens === undefined) {
+			session.heroTokens = 0;
+		}
 
 		if (session.campaigns === undefined) {
 			session.campaigns = [];
@@ -997,6 +1018,9 @@ export class UpdateLogic {
 		if (sourcebook.projects === undefined) {
 			sourcebook.projects = [];
 		}
+		if (sourcebook.regionMaps === undefined) {
+			sourcebook.regionMaps = [];
+		}
 		if (sourcebook.subclasses === undefined) {
 			sourcebook.subclasses = [];
 		}
@@ -1032,6 +1056,7 @@ export class UpdateLogic {
 		sourcebook.montages.forEach(UpdateLogic.updateMontage);
 		sourcebook.negotiations.forEach(UpdateLogic.updateNegotiation);
 		sourcebook.perks.forEach(UpdateLogic.updatePerk);
+		sourcebook.regionMaps.forEach(UpdateLogic.updateRegionMap);
 		sourcebook.subclasses.forEach(UpdateLogic.updateSubclass);
 		sourcebook.tacticalMaps.forEach(UpdateLogic.updateTacticalMap);
 		sourcebook.terrain.forEach(UpdateLogic.updateTerrain);
@@ -1056,6 +1081,7 @@ export class UpdateLogic {
 		sourcebook.negotiations = Collections.distinct(sourcebook.negotiations, a => a.id);
 		sourcebook.perks = Collections.distinct(sourcebook.perks, a => a.id);
 		sourcebook.projects = Collections.distinct(sourcebook.projects, a => a.id);
+		sourcebook.regionMaps = Collections.distinct(sourcebook.regionMaps, a => a.id);
 		sourcebook.subclasses = Collections.distinct(sourcebook.subclasses, a => a.id);
 		sourcebook.tacticalMaps = Collections.distinct(sourcebook.tacticalMaps, a => a.id);
 		sourcebook.terrain = Collections.distinct(sourcebook.terrain, a => a.id);
@@ -1075,6 +1101,22 @@ export class UpdateLogic {
 			subclass.abilities = [];
 		}
 		subclass.abilities.forEach(UpdateLogic.updateAbility);
+	};
+
+	static updateRegionMap = (map: RegionMap) => {
+		if (map.imageData === undefined) {
+			map.imageData = '';
+		}
+
+		if (map.pins === undefined) {
+			map.pins = [];
+		}
+
+		map.pins.forEach(pin => {
+			if (pin.links === undefined) {
+				pin.links = [];
+			}
+		});
 	};
 
 	static updateTacticalMap = (map: TacticalMap) => {

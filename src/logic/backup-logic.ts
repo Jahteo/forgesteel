@@ -288,6 +288,9 @@ export class BackupLogic {
 		session.tacticalMaps = session.tacticalMaps ?? [];
 		session.playerViewID = session.playerViewID ?? null;
 		session.campaigns = session.campaigns ?? [];
+		session.regionMaps = session.regionMaps ?? [];
+		session.table = session.table ?? [];
+		session.heroTokens = session.heroTokens ?? 0;
 		return session;
 	};
 
@@ -296,7 +299,7 @@ export class BackupLogic {
 			return false;
 		}
 
-		const lists = [ 'counters', 'encounters', 'montages', 'negotiations', 'tacticalMaps', 'campaigns' ];
+		const lists = [ 'counters', 'encounters', 'montages', 'negotiations', 'tacticalMaps', 'campaigns', 'regionMaps', 'table' ];
 		// Every list that is present must be a list, and at least one must be present
 		return lists.every(key => (value[key] === undefined) || Array.isArray(value[key]))
 			&& lists.some(key => Array.isArray(value[key]));

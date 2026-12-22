@@ -10,9 +10,6 @@ export interface Options {
 	shownStandardAbilities: string[];
 	xpPerLevel: number;
 	// Hero: Modern Sheet
-	singlePage: boolean;
-	showSkillsInGroups: boolean;
-	compactView: boolean;
 	abilityWidth: PanelWidth;
 	// Hero: Classic Sheet
 	includePlayState: boolean;
@@ -35,6 +32,8 @@ export interface Options {
 	showDefeatedCombatants: boolean;
 	// Tactical Maps: what to show between the selected mini and the square under the pointer
 	mapDistance: 'none' | 'distance' | 'route';
+	// Tactical Maps: faint dashed lines marking which squares a curved or slanted floor or wall takes in, for movement and line of effect
+	mapGridHints: boolean;
 	// Encounter / Montage Difficulty
 	heroParty: string;
 	heroCount: number;
