@@ -11,11 +11,34 @@ After merging to `main`, the app is automatically deployed to GitHub Pages:
 
 ## Changes
 
-### Sync with upstream (andyaiken/forgesteel `main` @ `5d7ceba`)
+### Sync with upstream (andyaiken/forgesteel `main` @ `4e36b11`)
 
 Keeps the fork in step with upstream. Updated by a weekly sync job, which keeps only one sync PR open at a time.
 
-**Currently synced to:** upstream `5d7ceba` ("Auto-generate monsters"), on 2026-12-15.
+**Currently synced to:** upstream `4e36b11` ("Fix scroll bug"), on 2026-12-22.
+
+#### 2026-12-22 round: `5d7ceba..4e36b11` (10 commits)
+
+**PR:** [#19](https://github.com/jahteo/forgesteel/pull/19) — `claude/upstream-sync-2026-12-08` (same sync PR)
+
+Notable upstream changes:
+- **Hero page redesign:** a summary header with ancestry, class, skills and languages as chips; abilities shown as cards; Stamina, Recoveries, Drama and Surges in a sidebar
+- **Dropbox storage:** a new cloud storage option, alongside local and Warehouse/Patreon storage
+- **Session:** regional maps, a game table for requests, polls and offers, party hero tokens, items in chat, and changes to sharing access (the session tabs and the Sharing button moved)
+- **Maps:** curved tiles and walls, and a token-dragging fix
+- **Other:** dependency updates and a scroll fix
+
+Conflicts and how they were resolved:
+- `package.json` / `package-lock.json`: took upstream's versions (`@playwright/test` raised to `^1.66.0` to match `playwright`); kept the fork's scripts and dev dependencies; regenerated the lockfile
+- `session-director-page.tsx`: took upstream's new `finishSessionElement` signature (it now takes hero tokens) alongside the fork's `importSession`. Upstream removed its "used ability" modal, so only the fork's Save / Load helper is kept there; the Save / Load menu is unchanged
+- Fix in the merge: `BackupLogic.parseSession` now fills in upstream's new `regionMaps`, `table` and `heroTokens` for older session files
+
+**Screenshots:**
+
+| | Before | After |
+|---|--------|-------|
+| Session director, encounter running | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-22-director-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-22-director-after.png) |
+| Hero | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-22-hero-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-22-hero-after.png) |
 
 #### 2026-12-15 round: `c62266c..5d7ceba` (34 commits)
 
