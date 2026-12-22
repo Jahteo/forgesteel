@@ -11,7 +11,87 @@ After merging to `main`, the app is automatically deployed to GitHub Pages:
 
 ## Changes
 
-### Sync with upstream (andyaiken/forgesteel `main` @ `3c6b4ab`)
+### Sync with upstream (andyaiken/forgesteel `main` @ `4e36b11`)
+
+Keeps the fork in step with upstream. Updated by a weekly sync job, which keeps only one sync PR open at a time.
+
+**Currently synced to:** upstream `4e36b11` ("Fix scroll bug"), on 2026-12-22.
+
+#### 2026-12-22 round: `5d7ceba..4e36b11` (10 commits)
+
+**PR:** [#19](https://github.com/jahteo/forgesteel/pull/19) — `claude/upstream-sync-2026-12-08` (same sync PR)
+
+Notable upstream changes:
+- **Hero page redesign:** a summary header with ancestry, class, skills and languages as chips; abilities shown as cards; Stamina, Recoveries, Drama and Surges in a sidebar
+- **Dropbox storage:** a new cloud storage option, alongside local and Warehouse/Patreon storage
+- **Session:** regional maps, a game table for requests, polls and offers, party hero tokens, items in chat, and changes to sharing access (the session tabs and the Sharing button moved)
+- **Maps:** curved tiles and walls, and a token-dragging fix
+- **Other:** dependency updates and a scroll fix
+
+Conflicts and how they were resolved:
+- `package.json` / `package-lock.json`: took upstream's versions (`@playwright/test` raised to `^1.66.0` to match `playwright`); kept the fork's scripts and dev dependencies; regenerated the lockfile
+- `session-director-page.tsx`: took upstream's new `finishSessionElement` signature (it now takes hero tokens) alongside the fork's `importSession`. Upstream removed its "used ability" modal, so only the fork's Save / Load helper is kept there; the Save / Load menu is unchanged
+- Fix in the merge: `BackupLogic.parseSession` now fills in upstream's new `regionMaps`, `table` and `heroTokens` for older session files
+
+**Screenshots:**
+
+| | Before | After |
+|---|--------|-------|
+| Session director, encounter running | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-22-director-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-22-director-after.png) |
+| Hero | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-22-hero-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-22-hero-after.png) |
+
+#### 2026-12-15 round: `c62266c..5d7ceba` (34 commits)
+
+**PR:** [#19](https://github.com/jahteo/forgesteel/pull/19) — `claude/upstream-sync-2026-12-08` (same sync PR as the 2026-12-08 round)
+
+Notable upstream changes:
+- **Connected players (behind a feature flag):** the director can host a campaign that players join from their own devices, with hero claiming, a shared chat, dice and ability rolls, a TURN relay server, an X-card, and a "Second Screen" that replaces the old Player View button
+- **Encounters:** encounter objectives with success tracking, rescaling an encounter for a different party, reinforcements that arrive in a given round, group colours, duplicating monsters, captain bonuses, tracking triggered actions, undo and redo in the encounter runner, and auto-generated monsters
+- **Tactical maps:** textured floors, map levels, line of sight, measuring, pings, door fixes, and abilities used on the map
+- **Adventures:** a reworked plot graph and renderer
+- **UI:** another redesign (new header and footer colours, a Help page, a new welcome page), sourcebook-listing changes, and refreshed screenshots
+
+Conflicts and how they were resolved:
+- `package.json`: took upstream's versions and new scripts (`screenshots:setup`, `live`); kept the fork's scripts and the `tsx`, `@types/node` and `@playwright/test` dev dependencies (`@playwright/test` raised to `^1.65.2` to match `playwright`). `package-lock.json`: took upstream's, then regenerated it with `npm install`
+- `app-routes.tsx`, `app-footer.tsx`, `use-session-actions.tsx`: kept both sides (the fork's `dataService`, `'backup'` footer page and `UpdateLogic` import for `importSession`, plus upstream's new values)
+- `session-director-page.tsx`: took upstream's header buttons (Open Second Screen, Campaigns, Hosting, Sharing); the old Player View button is gone upstream. The fork's **Save / Load** menu is kept after them
+- `encounter-run-panel.tsx`: upstream moved the panel onto an undo history (`updateEncounter`), so the fork's minion-squad defeat and its captain clean-up now go through `updateEncounter`, which also saves the change (replacing the fork's own `props.onChange` fix for hero-controlled monsters)
+- `encounter-group-panel.tsx`: combined both sides' imports; the one-click ✕/✓ buttons are unchanged
+- `encounter-logic.ts` and its tests: kept the fork's `setSlotDefeated` and `clearDefeatedCaptains` alongside upstream's new helpers. Overlap: upstream's new `clearCaptain` clears the captain when a monster leaves the encounter, while the fork's `clearDefeatedCaptains` clears it when the captain is defeated
+- Fix after the merge: `BackupLogic.parseSession` now fills in upstream's new `campaigns` list for older session files (a fork test caught this)
+
+**Screenshots:**
+
+| | Before | After |
+|---|--------|-------|
+| Session director, encounter running | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-15-director-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-15-director-after.png) |
+| Library: tactical map | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-15-map-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-15-map-after.png) |
+| Welcome page | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-15-welcome-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-15-welcome-after.png) |
+
+#### 2026-12-08 round: `3c6b4ab..c62266c` (3 commits)
+
+**PR:** [#19](https://github.com/jahteo/forgesteel/pull/19) — `claude/upstream-sync-2026-12-08`
+
+Notable upstream changes:
+- **Illustrated tactical maps** (`c62266c`): maps are now drawn on a canvas with floors, walls, doors and light sources (new `map-canvas` and `map-light` components, a lighting edit mode, and a model and update-logic change for lights)
+- **UX refresh** (`a764c27`): new colour tokens and a lighter theme across most panels. In a running encounter the sidebar now starts hidden on tablets and opens as a drawer on phones, and the Add buttons become icon-only on phones. Heroes made from pregens get their primary characteristics inferred
+- **Dependencies and data** (`6008853`): updated dependencies (Vite 8.4, `@stylistic/eslint-plugin` 6, with the matching lint-rule change); a new "for companion" feature type, so the spark beastheart's companion gets its damage immunities; rules-text fixes to classes, monsters, terrain and the Age of Secrets sourcebook
+
+Conflicts and how they were resolved:
+- `package.json`: took upstream's versions; kept the fork's `claude-screenshot-for-pr` and `claude-record-demo-for-pr` scripts and the `tsx`, `@types/node` and `@playwright/test` dev dependencies (`@playwright/test` raised to `^1.65.1` to match upstream's `playwright`)
+- `package-lock.json`: took upstream's lockfile, then regenerated it with `npm install`
+- Auto-merged without conflicts: `vite.config.ts` (the fork's `GITHUB_PAGES` base path kept alongside upstream's new chunking option) and `encounter-run-panel.tsx` (the fork's minion-squad defeat wiring kept alongside upstream's phone and tablet sidebar changes)
+- Overlap: upstream's phone layout for running encounters overlaps the fork's open PR [#15](https://github.com/jahteo/forgesteel/pull/15) (phone layouts), which will need to merge against it
+
+**Screenshots:**
+
+| | Before | After |
+|---|--------|-------|
+| Session director, encounter running | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-08-director-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-08-director-after.png) |
+| Library: tactical map | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-08-map-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-08-map-after.png) |
+| Hero | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-08-hero-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-08-hero-after.png) |
+
+#### Earlier round: `3c6b4ab` (218 commits)
 
 **PR:** [#14](https://github.com/jahteo/forgesteel/pull/14) — `claude/festive-maxwell-i3mo26`
 

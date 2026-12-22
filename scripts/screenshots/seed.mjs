@@ -9,7 +9,7 @@
  */
 
 // Matches DataStorageKeys in src/services/storage/local-service.ts
-const StorageKeys = {
+export const StorageKeys = {
 	Heroes: 'forgesteel-heroes',
 	Sourcebooks: 'forgesteel-homebrew-settings',
 	Session: 'forgesteel-session',
@@ -56,6 +56,9 @@ export const buildSeedState = async (page, keys = StorageKeys, heroes = heroPick
 		const { ProjectData } = await import('/src/data/project-data.ts');
 		const { MonsterData } = await import('/src/data/monster-data.ts');
 		const { KitData } = await import('/src/data/kit-data.ts');
+		const { AncestryData } = await import('/src/data/ancestry-data.ts');
+		const { ClassData } = await import('/src/data/class-data.ts');
+		const { TerrainData } = await import('/src/data/terrain-data.ts');
 		const { TacticalMapLogic } = await import('/src/logic/tactical-map-logic.ts');
 		const { ConditionEndType, ConditionType } = await import('/src/enums/condition-type.ts');
 		const { Utils } = await import('/src/utils/utils.ts');
@@ -72,11 +75,7 @@ export const buildSeedState = async (page, keys = StorageKeys, heroes = heroPick
 		const options = {
 			...FactoryLogic.createOptions(),
 			cookieConsent: true,
-			party: party,
-			// gridSize is the map zoom - the same value the - and + buttons under
-			// Settings > Tactical Maps change. Zoomed out from the default 50, because there's
-			// no zoom-to-fit and at 50 even a small dungeon runs off the edge of the shot.
-			gridSize: 15
+			party: party
 		};
 		const sourcebooks = SourcebookLogic.getSourcebooks(builtInSourcebooks);
 		const pregens = PregenData.getPregens();
@@ -116,6 +115,8 @@ export const buildSeedState = async (page, keys = StorageKeys, heroes = heroPick
 				{ id: 'screenshot-condition-1', type: ConditionType.Bleeding, text: '', ends: ConditionEndType.UntilRemoved }
 			];
 			played.state.inventory = SourcebookLogic.getItems(sourcebooks).slice(0, 3);
+			// Enough renown for a follower, so the Resources panel offers to add one
+			played.state.renown = 3;
 			played.state.projects = [ { ...ProjectData.discoverLore, progress: { prerequisites: true, source: true, followerID: null, points: 24 } } ];
 
 			// The Retinue tab only appears once a hero has something in their retinue, so give
@@ -173,6 +174,241 @@ export const buildSeedState = async (page, keys = StorageKeys, heroes = heroPick
 		tacticalMap.id = 'screenshot-library-map';
 		tacticalMap.name = 'The Sunken Vault';
 
+		// A regional map needs a picture, and there's no image file to load, so one is drawn here: coast,
+		// forest, mountains, a river and roads on parchment. It uses its own fixed random sequence, so the
+		// picture (and so the shot) is the same every run
+		const drawRegionPicture = () => {
+			let seed = 20261216;
+			const rand = () => {
+				seed = (seed + 0x6D2B79F5) | 0;
+				let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+				t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+				return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+			};
+			const w = 1600;
+			const h = 1100;
+			const canvas = document.createElement('canvas');
+			canvas.width = w;
+			canvas.height = h;
+			const ctx = canvas.getContext('2d');
+
+			// Parchment, darker towards the edges
+			ctx.fillStyle = '#eadfbf';
+			ctx.fillRect(0, 0, w, h);
+			const vignette = ctx.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, w * 0.7);
+			vignette.addColorStop(0, 'rgba(120, 90, 40, 0)');
+			vignette.addColorStop(1, 'rgba(120, 90, 40, 0.35)');
+			ctx.fillStyle = vignette;
+			ctx.fillRect(0, 0, w, h);
+
+			// The sea, to the west and south, behind a ragged coastline
+			const coast = [];
+			for (let y = -20; y <= h + 20; y += 20) {
+				const x = 260 + (Math.sin(y / 140) * 90) + (Math.sin(y / 37) * 18) + (rand() * 14) + (y > 750 ? (y - 750) * 0.9 : 0);
+				coast.push([ x, y ]);
+			}
+			for (let x = 600; x <= w + 20; x += 20) {
+				const y = 980 + (Math.sin(x / 120) * 40) + (Math.sin(x / 31) * 12) + (rand() * 12);
+				coast.push([ x, y ]);
+			}
+			const sea = () => {
+				ctx.beginPath();
+				ctx.moveTo(-20, -20);
+				coast.forEach(([ x, y ]) => ctx.lineTo(x, y));
+				ctx.lineTo(w + 20, h + 20);
+				ctx.lineTo(-20, h + 20);
+				ctx.closePath();
+			};
+			sea();
+			ctx.fillStyle = '#a9c8cc';
+			ctx.fill();
+			// Shallows along the shore, then the shoreline itself
+			ctx.save();
+			sea();
+			ctx.clip();
+			ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+			[ 26, 14 ].forEach(width => {
+				ctx.lineWidth = width;
+				ctx.beginPath();
+				coast.forEach(([ x, y ], n) => n === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+				ctx.stroke();
+			});
+			ctx.restore();
+			ctx.strokeStyle = '#5b4a2e';
+			ctx.lineWidth = 3;
+			ctx.beginPath();
+			coast.forEach(([ x, y ], n) => n === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+			ctx.stroke();
+			// Waves
+			ctx.strokeStyle = 'rgba(70, 110, 120, 0.5)';
+			ctx.lineWidth = 2;
+			for (let n = 0; n < 40; n++) {
+				const x = rand() * w;
+				const y = rand() * h;
+				ctx.save();
+				sea();
+				ctx.clip();
+				ctx.beginPath();
+				ctx.arc(x, y, 10, Math.PI * 1.15, Math.PI * 1.85);
+				ctx.arc(x + 18, y, 10, Math.PI * 1.15, Math.PI * 1.85);
+				ctx.stroke();
+				ctx.restore();
+			}
+
+			// A lake
+			ctx.beginPath();
+			ctx.ellipse(1010, 560, 95, 55, -0.3, 0, Math.PI * 2);
+			ctx.fillStyle = '#a9c8cc';
+			ctx.fill();
+			ctx.strokeStyle = '#5b4a2e';
+			ctx.lineWidth = 3;
+			ctx.stroke();
+
+			// A river from the mountains, through the lake, down to the sea
+			ctx.strokeStyle = '#6f9aa3';
+			ctx.lineCap = 'round';
+			ctx.lineWidth = 7;
+			ctx.beginPath();
+			ctx.moveTo(1240, 260);
+			ctx.bezierCurveTo(1160, 360, 1120, 420, 1060, 520);
+			ctx.stroke();
+			ctx.lineWidth = 9;
+			ctx.beginPath();
+			ctx.moveTo(960, 600);
+			ctx.bezierCurveTo(880, 700, 760, 760, 700, 860);
+			ctx.bezierCurveTo(660, 920, 640, 960, 625, 1000);
+			ctx.stroke();
+
+			// Roads between the places pinned on the map, below
+			ctx.strokeStyle = '#8a6a3c';
+			ctx.lineWidth = 4;
+			ctx.setLineDash([ 14, 10 ]);
+			const road = points => {
+				ctx.beginPath();
+				points.forEach(([ x, y ], n) => n === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+				ctx.stroke();
+			};
+			road([ [ 500, 640 ], [ 640, 600 ], [ 800, 620 ], [ 900, 700 ] ]);
+			road([ [ 800, 620 ], [ 820, 480 ], [ 760, 330 ] ]);
+			road([ [ 900, 700 ], [ 1100, 760 ], [ 1300, 720 ] ]);
+			ctx.setLineDash([]);
+
+			// Mountains to the north-east, drawn back to front
+			const mountains = [];
+			for (let n = 0; n < 34; n++) {
+				mountains.push([ 1060 + (rand() * 480), 90 + (rand() * 260), 40 + (rand() * 40) ]);
+			}
+			mountains.sort((a, b) => a[1] - b[1]).forEach(([ x, y, size ]) => {
+				ctx.beginPath();
+				ctx.moveTo(x - size, y + size * 0.6);
+				ctx.lineTo(x, y - size);
+				ctx.lineTo(x + size, y + size * 0.6);
+				ctx.closePath();
+				ctx.fillStyle = '#d6c9a4';
+				ctx.fill();
+				ctx.beginPath();
+				ctx.moveTo(x, y - size);
+				ctx.lineTo(x + size, y + size * 0.6);
+				ctx.lineTo(x + size * 0.15, y + size * 0.6);
+				ctx.closePath();
+				ctx.fillStyle = 'rgba(110, 90, 55, 0.35)';
+				ctx.fill();
+				ctx.strokeStyle = '#5b4a2e';
+				ctx.lineWidth = 2.5;
+				ctx.beginPath();
+				ctx.moveTo(x - size, y + size * 0.6);
+				ctx.lineTo(x, y - size);
+				ctx.lineTo(x + size, y + size * 0.6);
+				ctx.stroke();
+			});
+
+			// Forests: one to the west, one in the south-east
+			const forest = (cx, cy, rx, ry, count) => {
+				const trees = [];
+				for (let n = 0; n < count; n++) {
+					const angle = rand() * Math.PI * 2;
+					const r = Math.sqrt(rand());
+					trees.push([ cx + (Math.cos(angle) * r * rx), cy + (Math.sin(angle) * r * ry), 10 + (rand() * 6) ]);
+				}
+				trees.sort((a, b) => a[1] - b[1]).forEach(([ x, y, size ]) => {
+					ctx.fillStyle = '#5b4a2e';
+					ctx.fillRect(x - 1.5, y, 3, size * 0.8);
+					ctx.beginPath();
+					ctx.arc(x, y, size, 0, Math.PI * 2);
+					ctx.fillStyle = '#7f9a5a';
+					ctx.fill();
+					ctx.strokeStyle = '#4a5a32';
+					ctx.lineWidth = 2;
+					ctx.stroke();
+				});
+			};
+			forest(560, 400, 150, 120, 110);
+			forest(1260, 880, 170, 70, 80);
+
+			// A compass rose
+			ctx.save();
+			ctx.translate(1460, 980);
+			ctx.strokeStyle = '#5b4a2e';
+			ctx.fillStyle = '#5b4a2e';
+			ctx.lineWidth = 2;
+			ctx.beginPath();
+			ctx.arc(0, 0, 46, 0, Math.PI * 2);
+			ctx.stroke();
+			for (let n = 0; n < 4; n++) {
+				ctx.rotate(Math.PI / 2);
+				ctx.beginPath();
+				ctx.moveTo(0, -60);
+				ctx.lineTo(10, 0);
+				ctx.lineTo(-10, 0);
+				ctx.closePath();
+				ctx.fill();
+			}
+			ctx.font = 'bold 26px serif';
+			ctx.textAlign = 'center';
+			ctx.fillText('N', 0, -68);
+			ctx.restore();
+
+			// A border
+			ctx.strokeStyle = '#5b4a2e';
+			ctx.lineWidth = 6;
+			ctx.strokeRect(12, 12, w - 24, h - 24);
+
+			return { imageData: canvas.toDataURL('image/jpeg', 0.85), w: w, h: h };
+		};
+		const regionPicture = drawRegionPicture();
+		const regionPin = (n, name, kind, x, y, notes, links = [], hidden = false) => ({
+			...FactoryLogic.createRegionMapPin(x / regionPicture.w, y / regionPicture.h),
+			id: `screenshot-region-pin-${n}`,
+			name: name,
+			kind: kind,
+			notes: notes,
+			hidden: hidden,
+			links: links.map((l, i) => ({ id: `screenshot-region-pin-${n}-link-${i + 1}`, ...l }))
+		});
+		const regionMap = {
+			...FactoryLogic.createRegionMap(),
+			id: 'screenshot-library-region-map',
+			name: 'The Saltmarch',
+			description: 'The coast and hills around the city, where the adventure takes place.',
+			imageData: regionPicture.imageData,
+			pins: [
+				regionPin(1, 'Harrowgate', 'city', 800, 620, 'The lower city, and the docks where the body was found.', [
+					{ kind: 'plot-point', contentID: 'screenshot-plot-1', adventureID: 'screenshot-library-adventure' }
+				]),
+				regionPin(2, 'Thornwick', 'settlement', 500, 640, 'A fishing village. The informant has family here.', [
+					{ kind: 'negotiation', contentID: 'screenshot-library-negotiation' }
+				]),
+				regionPin(3, 'Greyspire Keep', 'castle', 760, 330, 'Seat of the Lamplighters\' guildmaster.'),
+				regionPin(4, 'The Old Warehouse', 'dungeon', 900, 700, 'Where the smugglers keep their goods.', [
+					{ kind: 'tactical-map', contentID: 'screenshot-library-map' },
+					{ kind: 'encounter', contentID: 'screenshot-library-encounter' }
+				]),
+				regionPin(5, 'Wyrmfang Peaks', 'landmark', 1300, 200, 'Nobody who climbs past the snow line comes back.'),
+				regionPin(6, 'Lakeside Ruins', 'ruin', 1120, 520, 'An old shrine, half sunk in the lake.'),
+				regionPin(7, 'Smugglers\' Camp', 'camp', 1300, 720, 'Hidden in the trees, off the east road.', [], true)
+			]
+		};
+
 		const adventure = {
 			...FactoryLogic.createAdventure(),
 			id: 'screenshot-library-adventure',
@@ -182,8 +418,33 @@ export const buildSeedState = async (page, keys = StorageKeys, heroes = heroPick
 		// createAdventure leaves Introduction and Hooks empty, which renders as 'No details'
 		adventure.introduction[0].description = 'A dock worker is found dead with a guild seal clutched in one hand. Nobody will say whose.';
 		adventure.introduction[1].description = 'A heroes\' contact asks them to look into it quietly, before the watch does.';
-		adventure.plot.plots = [ 'The Body', 'The Warehouse', 'The Reckoning' ]
-			.map((name, n) => ({ ...FactoryLogic.createAdventurePlot(name), id: `screenshot-plot-${n + 1}` }));
+		// A plot with a fork in it and something at every plot point, so that the map has a shape to show
+		// and each plot point shows what it holds
+		const plotPoint = (n, name, content, links) => ({
+			...FactoryLogic.createAdventurePlot(name),
+			id: `screenshot-plot-${n}`,
+			content: content.map((c, i) => ({ ...c, id: `screenshot-plot-${n}-content-${i + 1}` })),
+			links: links.map((l, i) => ({ id: `screenshot-plot-${n}-link-${i + 1}`, plotID: `screenshot-plot-${l.to}`, label: l.label ?? '' }))
+		});
+		const plotText = (format, text) => ({ contentType: 'text', format: format, text: text });
+		const plotReference = (type, contentID) => ({ contentType: 'reference', type: type, contentID: contentID });
+		adventure.plot.plots = [
+			plotPoint(1, 'The Body', [
+				plotText('read-aloud', 'A body lies in the alley behind the Gilded Eel, one hand closed around a guild seal.'),
+				plotText('director', 'The seal belongs to the Lamplighters. The watch will arrive within the hour.')
+			], [ { to: 2 }, { to: 3, label: 'If the heroes ask around' } ]),
+			plotPoint(2, 'The Warehouse', [
+				plotReference('tactical-map', 'screenshot-library-map'),
+				plotReference('encounter', 'screenshot-library-encounter')
+			], [ { to: 4 } ]),
+			plotPoint(3, 'The Informant', [
+				plotReference('negotiation', 'screenshot-library-negotiation')
+			], [ { to: 4 } ]),
+			plotPoint(4, 'The Reckoning', [
+				plotText('read-aloud', 'The killer is waiting on the roof of the guildhall, and has no intention of coming quietly.'),
+				plotReference('montage', 'screenshot-library-montage')
+			], [])
+		];
 
 		const homebrew = {
 			...FactoryLogic.createSourcebook(),
@@ -193,6 +454,7 @@ export const buildSeedState = async (page, keys = StorageKeys, heroes = heroPick
 			description: 'Custom content for my campaign.',
 			adventures: [ adventure ],
 			tacticalMaps: [ tacticalMap ],
+			regionMaps: [ regionMap ],
 			// Re-IDed so they don't collide with the built-in copies they were taken from -
 			// a collision resolves to the built-in one, which isn't editable
 			encounters: [ { ...Utils.copy(EncounterData.goblinAmbush), id: 'screenshot-library-encounter' } ],
@@ -201,8 +463,17 @@ export const buildSeedState = async (page, keys = StorageKeys, heroes = heroPick
 			// Renamed as well as re-IDed, so it doesn't show up as a second identical 'Angulotl'
 			// next to the built-in group in monster pickers
 			monsterGroups: [ { ...Utils.copy(MonsterData.angulotl), id: 'screenshot-library-monster-group', name: 'Angulotl Warband' } ],
-			kits: [ { ...Utils.copy(KitData.battlemind), id: 'screenshot-library-kit' } ]
+			kits: [ { ...Utils.copy(KitData.battlemind), id: 'screenshot-library-kit' } ],
+			// One of each of the bigger editors, for the help's homebrew topics - renamed, like the
+			// monster group, so they don't sit next to an identical built-in copy in the Library
+			ancestries: [ { ...Utils.copy(AncestryData.dwarf), id: 'screenshot-library-ancestry', name: 'Deep Dwarf' } ],
+			classes: [ { ...Utils.copy(ClassData.fury), id: 'screenshot-library-class', name: 'Ravager' } ],
+			items: [ { ...Utils.copy(SourcebookLogic.getItems(sourcebooks).find(i => i.id === 'item-authoritys-end')), id: 'screenshot-library-item', name: 'Oathkeeper' } ],
+			terrain: [ { ...Utils.copy(TerrainData.angryBeehive), id: 'screenshot-library-terrain', name: 'Wasp Nest' } ]
 		};
+
+		// A map in the session, so the help can show minis and fog in play
+		sessionState.tacticalMaps = [ { ...Utils.copy(tacticalMap), id: 'screenshot-session-map' } ];
 
 		// #endregion
 
@@ -223,8 +494,13 @@ export const buildSeedState = async (page, keys = StorageKeys, heroes = heroPick
 				// The monster builder edits one monster within its group, so shots need its ID too
 				monster: homebrew.monsterGroups[0].monsters[0].id,
 				kit: homebrew.kits[0].id,
+				ancestry: homebrew.ancestries[0].id,
+				class: homebrew.classes[0].id,
+				item: homebrew.items[0].id,
+				terrain: homebrew.terrain[0].id,
 				adventure: homebrew.adventures[0].id,
-				map: homebrew.tacticalMaps[0].id
+				map: homebrew.tacticalMaps[0].id,
+				regionMap: homebrew.regionMaps[0].id
 			},
 			storage: {
 				[keys.Options]: options,

@@ -5,16 +5,11 @@ export interface Options {
 	// App
 	cookieConsent: boolean;
 	showDataSource: boolean;
-	showTips: boolean;
 	show3DDice: boolean;
 	// Hero
 	shownStandardAbilities: string[];
 	xpPerLevel: number;
 	// Hero: Modern Sheet
-	singlePage: boolean;
-	showSkillsInGroups: boolean;
-	showSources: boolean;
-	compactView: boolean;
 	abilityWidth: PanelWidth;
 	// Hero: Classic Sheet
 	includePlayState: boolean;
@@ -35,14 +30,20 @@ export interface Options {
 	party: string;
 	// Encounter: Running
 	showDefeatedCombatants: boolean;
+	// Tactical Maps: what to show between the selected mini and the square under the pointer
+	mapDistance: 'none' | 'distance' | 'route';
+	// Tactical Maps: faint dashed lines marking which squares a curved or slanted floor or wall takes in, for movement and line of effect
+	mapGridHints: boolean;
 	// Encounter / Montage Difficulty
 	heroParty: string;
 	heroCount: number;
 	heroLevel: number;
 	heroVictories: number;
-	// Tactical Map
-	gridSize: number;
-	playerGridSize: number;
+	// Library
+	showLibrarySidebar: boolean;
+	showOfficialSourcebooksToolbar: boolean;
+	showThirdPartySourcebooksToolbar: boolean;
+	showHomebrewSourcebooksToolbar: boolean;
 	// Homebrewing
 	showClipboardOptions: boolean;
 }

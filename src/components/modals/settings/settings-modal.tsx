@@ -8,11 +8,11 @@ import { ConnectionSettings } from '@/models/connection-settings';
 import { ConnectionSettingsPanel } from '@/components/panels/connection-settings/connection-settings-panel';
 import { DangerButton } from '@/components/controls/danger-button/danger-button';
 import { DataService } from '@/services/data-service';
+import { DropboxConnectPanel } from '@/components/panels/connection-settings/dropbox-connect-panel';
 import { Empty } from '@/components/controls/empty/empty';
 import { Expander } from '@/components/controls/expander/expander';
 import { FeatureFlags } from '@/utils/feature-flags';
 import { Field } from '@/components/controls/field/field';
-import { HeaderText } from '@/components/controls/header-text/header-text';
 import { LabelControl } from '@/components/controls/label-control/label-control';
 import { Modal } from '@/components/modals/modal/modal';
 import { NumberSpin } from '@/components/controls/number-spin/number-spin';
@@ -115,6 +115,70 @@ export const SettingsModal = (props: Props) => {
 			saveOptions(copy);
 		};
 
+		return (
+			<Expander title='Heroes'>
+				<Space orientation='vertical' style={{ width: '100%' }}>
+					<NumberSpin label='XP per level' min={1} value={options.xpPerLevel} onChange={setXPPerLevel} />
+				</Space>
+			</Expander>
+		);
+	};
+
+	const getHeroesInteractive = () => {
+		const setAbilityWidth = (value: PanelWidth) => {
+			const copy = Utils.copy(options);
+			copy.abilityWidth = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		return (
+			<Expander title='Heroes - Interactive View'>
+				<Space orientation='vertical' style={{ width: '100%' }}>
+					<LabelControl
+						label='Ability card width'
+						control={
+							<Segmented
+								name='abilitywidth'
+								block={true}
+								options={[
+									{ value: PanelWidth.Narrow, label: 'S' },
+									{ value: PanelWidth.Medium, label: 'M' },
+									{ value: PanelWidth.Wide, label: 'L' },
+									{ value: PanelWidth.ExtraWide, label: 'XL' }
+								]}
+								value={options.abilityWidth}
+								onChange={setAbilityWidth}
+							/>
+						}
+					/>
+				</Space>
+			</Expander>
+		);
+	};
+
+	const getHeroesClassic = () => {
+		const setIncludePlayState = (value: boolean) => {
+			const copy = Utils.copy(options);
+			copy.includePlayState = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		const setShowPowerRollCalculation = (value: boolean) => {
+			const copy = Utils.copy(options);
+			copy.showPowerRollCalculation = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		const setFeaturesInclude = (value: 'minimal' | 'no-basic' | 'all') => {
+			const copy = Utils.copy(options);
+			copy.featuresInclude = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
 		const setShownStandardAbilities = (value: string | string[]) => {
 			const copy = Utils.copy(options);
 			copy.shownStandardAbilities = [ value ].flat(1);
@@ -151,135 +215,6 @@ export const SettingsModal = (props: Props) => {
 		};
 
 		return (
-			<Expander title='Heroes'>
-				<Space orientation='vertical' style={{ width: '100%' }}>
-					<NumberSpin label='XP per level' min={1} value={options.xpPerLevel} onChange={setXPPerLevel} />
-					<div>
-						<LabelControl
-							label='Show standard abilities'
-							control={
-								<Segmented
-									block={true}
-									options={[
-										{ value: 'none', label: 'None' },
-										{ value: 'custom', label: 'Custom' },
-										{ value: 'all', label: 'All' }
-									]}
-									value={standardAbilitiesMode}
-									onChange={setShownStandardAbilitiesValue}
-								/>
-							}
-						/>
-						{
-							standardAbilitiesMode === 'custom' ?
-								<Button block={true} onClick={() => setShowAbilitySelector(true)}>Select Abilities</Button>
-								: null
-						}
-					</div>
-				</Space>
-				<Drawer open={showAbilitySelector} onClose={closeStandardAbilitiesModal} closeIcon={null} size={500}>
-					<StandardAbilitySelectModal
-						abilityIDs={options.shownStandardAbilities}
-						onSelect={setShownStandardAbilities}
-						onClose={closeStandardAbilitiesModal}
-					/>
-				</Drawer>
-			</Expander>
-		);
-	};
-
-	const getHeroesInteractive = () => {
-		const setShowSkillsInGroups = (value: boolean) => {
-			const copy = Utils.copy(options);
-			copy.showSkillsInGroups = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		const setShowSources = (value: boolean) => {
-			const copy = Utils.copy(options);
-			copy.showSources = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		const setSinglePage = (value: boolean) => {
-			const copy = Utils.copy(options);
-			copy.singlePage = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		const setCompactView = (value: boolean) => {
-			const copy = Utils.copy(options);
-			copy.compactView = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		const setAbilityWidth = (value: PanelWidth) => {
-			const copy = Utils.copy(options);
-			copy.abilityWidth = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		return (
-			<Expander title='Heroes - Interactive View'>
-				<Space orientation='vertical' style={{ width: '100%' }}>
-					<Toggle label='Show skills in groups' value={options.showSkillsInGroups} onChange={setShowSkillsInGroups} />
-					<Toggle label='Show feature / ability sources' value={options.showSources} onChange={setShowSources} />
-					<LabelControl
-						label='Ability card width'
-						control={
-							<Segmented
-								name='abilitywidth'
-								block={true}
-								disabled={options.compactView}
-								options={[
-									{ value: PanelWidth.Narrow, label: 'S' },
-									{ value: PanelWidth.Medium, label: 'M' },
-									{ value: PanelWidth.Wide, label: 'L' },
-									{ value: PanelWidth.ExtraWide, label: 'XL' }
-								]}
-								value={options.abilityWidth}
-								onChange={setAbilityWidth}
-							/>
-						}
-					/>
-					<div>
-						<HeaderText level={3}>View</HeaderText>
-						<Toggle label='Single page' value={options.singlePage} onChange={setSinglePage} />
-						<Toggle label='Compact' value={options.compactView} onChange={setCompactView} />
-					</div>
-				</Space>
-			</Expander>
-		);
-	};
-
-	const getHeroesClassic = () => {
-		const setIncludePlayState = (value: boolean) => {
-			const copy = Utils.copy(options);
-			copy.includePlayState = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		const setShowPowerRollCalculation = (value: boolean) => {
-			const copy = Utils.copy(options);
-			copy.showPowerRollCalculation = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		const setFeaturesInclude = (value: 'minimal' | 'no-basic' | 'all') => {
-			const copy = Utils.copy(options);
-			copy.featuresInclude = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		return (
 			<Expander title='Heroes - Classic View'>
 				<Space orientation='vertical' style={{ width: '100%' }}>
 					<Toggle label='Show play state' value={options.includePlayState} onChange={setIncludePlayState} />
@@ -312,7 +247,36 @@ export const SettingsModal = (props: Props) => {
 							/>
 						}
 					/>
+					<div>
+						<LabelControl
+							label='Show standard abilities'
+							control={
+								<Segmented
+									block={true}
+									options={[
+										{ value: 'none', label: 'None' },
+										{ value: 'custom', label: 'Custom' },
+										{ value: 'all', label: 'All' }
+									]}
+									value={standardAbilitiesMode}
+									onChange={setShownStandardAbilitiesValue}
+								/>
+							}
+						/>
+						{
+							standardAbilitiesMode === 'custom' ?
+								<Button block={true} onClick={() => setShowAbilitySelector(true)}>Select Abilities</Button>
+								: null
+						}
+					</div>
 				</Space>
+				<Drawer open={showAbilitySelector} onClose={closeStandardAbilitiesModal} closeIcon={null} size={500}>
+					<StandardAbilitySelectModal
+						abilityIDs={options.shownStandardAbilities}
+						onSelect={setShownStandardAbilities}
+						onClose={closeStandardAbilitiesModal}
+					/>
+				</Drawer>
 			</Expander>
 		);
 	};
@@ -543,6 +507,45 @@ export const SettingsModal = (props: Props) => {
 		);
 	};
 
+	const getTacticalMaps = () => {
+		const setMapDistance = (value: Options['mapDistance']) => {
+			const copy = Utils.copy(options);
+			copy.mapDistance = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		const setMapGridHints = (value: boolean) => {
+			const copy = Utils.copy(options);
+			copy.mapGridHints = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		return (
+			<Expander title='Tactical Maps'>
+				<Space orientation='vertical' style={{ width: '100%' }}>
+					<Toggle label='Show which squares curved floors and walls take in' value={options.mapGridHints} onChange={setMapGridHints} />
+					<LabelControl
+						label='Measure from the selected mini'
+						control={
+							<Segmented
+								block={true}
+								options={[
+									{ value: 'none', label: 'Off' },
+									{ value: 'distance', label: 'Distance' },
+									{ value: 'route', label: 'Route' }
+								]}
+								value={options.mapDistance}
+								onChange={setMapDistance}
+							/>
+						}
+					/>
+				</Space>
+			</Expander>
+		);
+	};
+
 	const getDifficulty = () => {
 		const setHeroParty = (value: string) => {
 			const copy = Utils.copy(options);
@@ -607,31 +610,6 @@ export const SettingsModal = (props: Props) => {
 		);
 	};
 
-	const getTacticalMaps = () => {
-		const setGridSize = (value: number) => {
-			const copy = Utils.copy(options);
-			copy.gridSize = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		const setPlayerGridSize = (value: number) => {
-			const copy = Utils.copy(options);
-			copy.playerGridSize = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		return (
-			<Expander title='Tactical Maps'>
-				<Space orientation='vertical' style={{ width: '100%' }}>
-					<NumberSpin label='Director Map Grid Size' min={5} steps={[ 5 ]} value={options.gridSize} onChange={setGridSize} />
-					<NumberSpin label='Player Map Grid Size' min={5} steps={[ 5 ]} value={options.playerGridSize} onChange={setPlayerGridSize} />
-				</Space>
-			</Expander>
-		);
-	};
-
 	const getHomebrewing = () => {
 		const setShowClipboardOptions = (value: boolean) => {
 			const copy = Utils.copy(options);
@@ -691,6 +669,10 @@ export const SettingsModal = (props: Props) => {
 			<Expander title='Connections'>
 				<Space orientation='vertical' style={{ width: '100%' }}>
 					<PatreonConnectPanel
+						connectionSettings={connectionSettings}
+						setConnectionSettings={updateConnectionSettings}
+					/>
+					<DropboxConnectPanel
 						connectionSettings={connectionSettings}
 						setConnectionSettings={updateConnectionSettings}
 					/>
@@ -781,8 +763,8 @@ export const SettingsModal = (props: Props) => {
 						{getClassicView()}
 						{getMonsterBuilder()}
 						{getEncounterRunner()}
-						{getDifficulty()}
 						{getTacticalMaps()}
+						{getDifficulty()}
 						{getHomebrewing()}
 						{getBackup()}
 						{getConnections()}

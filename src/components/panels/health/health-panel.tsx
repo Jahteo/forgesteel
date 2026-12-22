@@ -1,5 +1,4 @@
-import { Alert, Button, Flex, InputNumber, Segmented, Space, Tag } from 'antd';
-import { Collections } from '@/utils/collections';
+import { Alert, Button, Flex, Segmented, Space, Tag } from 'antd';
 import { Condition } from '@/models/condition';
 import { ConditionAddMenu } from '@/components/panels/condition-add-menu/condition-add-menu';
 import { ConditionLogic } from '@/logic/condition-logic';
@@ -18,14 +17,15 @@ import { HeaderText } from '@/components/controls/header-text/header-text';
 import { HealthGauge } from '@/components/panels/health-gauge/health-gauge';
 import { Hero } from '@/models/hero';
 import { HeroLogic } from '@/logic/hero-logic';
+import { LabelControl } from '@/components/controls/label-control/label-control';
 import { Markdown } from '@/components/controls/markdown/markdown';
 import { Monster } from '@/models/monster';
 import { MonsterInfo } from '@/components/panels/token/token';
 import { MonsterLogic } from '@/logic/monster-logic';
 import { MonsterOrganizationType } from '@/enums/monster-organization-type';
-import { NumberSpin } from '@/components/controls/number-spin/number-spin';
 import { PanelMode } from '@/enums/panel-mode';
 import { PlusOutlined } from '@ant-design/icons';
+import { StaminaControls } from '@/components/panels/stamina-controls/stamina-controls';
 import { Utils } from '@/utils/utils';
 import { useState } from 'react';
 
@@ -69,12 +69,8 @@ export const HeroHealthPanel = (props: HeroProps) => {
 	};
 
 	const takeDamage = (value: number) => {
-		const damageToTemp = Math.min(value, hero.state.staminaTemp);
-		const damageToStamina = value - damageToTemp;
-
 		const copy = Utils.copy(hero);
-		copy.state.staminaDamage += damageToStamina;
-		copy.state.staminaTemp -= damageToTemp;
+		HeroLogic.takeDamage(copy, value);
 		setHero(copy);
 		if (props.onChange) {
 			props.onChange(copy);
@@ -129,6 +125,15 @@ export const HeroHealthPanel = (props: HeroProps) => {
 		}
 	};
 
+	const setReactionUsed = (value: boolean) => {
+		const copy = Utils.copy(hero);
+		copy.state.reactionUsed = value;
+		setHero(copy);
+		if (props.onChange) {
+			props.onChange(copy);
+		}
+	};
+
 	const addCondition = (condition: Condition) => {
 		const copy = Utils.copy(hero);
 		copy.state.conditions.push(condition);
@@ -168,6 +173,7 @@ export const HeroHealthPanel = (props: HeroProps) => {
 					{
 						staminaMax: HeroLogic.getStamina(hero),
 						staminaDamage: hero.state.staminaDamage,
+						staminaMin: HeroLogic.getDeadThreshold(hero),
 						state: HeroLogic.getCombatState(hero),
 						immunities: HeroLogic.getDamageModifiers(hero).filter(dm => dm.modifierType === DamageModifierType.Immunity),
 						weaknesses: HeroLogic.getDamageModifiers(hero).filter(dm => dm.modifierType === DamageModifierType.Weakness),
@@ -192,6 +198,10 @@ export const HeroHealthPanel = (props: HeroProps) => {
 			hidden={{
 				value: hero.state.hidden,
 				setValue: setHidden
+			}}
+			reactionUsed={{
+				value: !!hero.state.reactionUsed,
+				setValue: setReactionUsed
 			}}
 			defeated={{
 				value: hero.state.defeated,
@@ -241,7 +251,9 @@ export const MonsterHealthPanel = (props: MonsterProps) => {
 		const damageToStamina = value - damageToTemp;
 
 		const copy = Utils.copy(monster);
-		copy.state.staminaDamage += damageToStamina;
+		// A monster can't go below 0 Stamina
+		const maxDamage = MonsterLogic.getStamina(monster);
+		copy.state.staminaDamage = (maxDamage > 0) ? Math.min(copy.state.staminaDamage + damageToStamina, maxDamage) : copy.state.staminaDamage + damageToStamina;
 		copy.state.staminaTemp -= damageToTemp;
 		setMonster(copy);
 		if (props.onChange) {
@@ -303,6 +315,15 @@ export const MonsterHealthPanel = (props: MonsterProps) => {
 	const setDefeated = (value: boolean) => {
 		const copy = Utils.copy(monster);
 		copy.state.defeated = value;
+		setMonster(copy);
+		if (props.onChange) {
+			props.onChange(copy);
+		}
+	};
+
+	const setReactionUsed = (value: boolean) => {
+		const copy = Utils.copy(monster);
+		copy.state.reactionUsed = value;
 		setMonster(copy);
 		if (props.onChange) {
 			props.onChange(copy);
@@ -381,6 +402,10 @@ export const MonsterHealthPanel = (props: MonsterProps) => {
 				value: monster.state.hidden,
 				setValue: setHidden
 			}}
+			reactionUsed={{
+				value: !!monster.state.reactionUsed,
+				setValue: setReactionUsed
+			}}
 			defeated={{
 				value: monster.state.defeated,
 				setValue: setDefeated
@@ -421,7 +446,9 @@ export const MinionGroupHealthPanel = (props: MinionGroupProps) => {
 		const damageToStamina = value - damageToTemp;
 
 		const copy = Utils.copy(slot);
-		copy.state.staminaDamage += damageToStamina;
+		// A squad can't go below 0 Stamina
+		const maxDamage = MonsterLogic.getMinionSquadStamina(slot);
+		copy.state.staminaDamage = (maxDamage > 0) ? Math.min(copy.state.staminaDamage + damageToStamina, maxDamage) : copy.state.staminaDamage + damageToStamina;
 		copy.state.staminaTemp -= damageToTemp;
 		setSlot(copy);
 		if (props.onChange) {
@@ -491,8 +518,9 @@ export const MinionGroupHealthPanel = (props: MinionGroupProps) => {
 			mode={props.onChange ? PanelMode.Full : PanelMode.Compact}
 			showToggles={true}
 			stamina={{
-				staminaMax: Collections.sum(props.slot.monsters, m => MonsterLogic.getStamina(m)),
+				staminaMax: MonsterLogic.getMinionSquadStamina(slot),
 				staminaDamage: slot.state.staminaDamage,
+				sections: slot.monsters.map(m => MonsterLogic.getMinionStamina(slot, m)),
 				state: 'healthy',
 				immunities: [],
 				weaknesses: [],
@@ -535,6 +563,8 @@ interface Props {
 	stamina?: {
 		staminaMax: number;
 		staminaDamage: number;
+		staminaMin?: number;
+		sections?: number[];
 		state: string;
 		immunities: { damageType: string, value: number }[];
 		weaknesses: { damageType: string, value: number }[];
@@ -562,6 +592,11 @@ interface Props {
 		value: boolean;
 		setValue: (value: boolean) => void;
 	};
+	// Whether they've taken their triggered action this round
+	reactionUsed?: {
+		value: boolean;
+		setValue: (value: boolean) => void;
+	};
 	captain?: {
 		captainID: string | undefined;
 		candidates: Monster[];
@@ -578,112 +613,32 @@ interface Props {
 }
 
 const HealthPanel = (props: Props) => {
-	const [ page, setPage ] = useState<string>(!props.stamina && props.recoveries ? 'recoveries' : 'stamina');
-	const [ damageValue, setDamageValue ] = useState<number>(0);
-
-	const takeDamage = () => {
-		if (props.stamina) {
-			props.stamina.takeDamage(damageValue);
-		}
-		setDamageValue(0);
-	};
-
-	const heal = () => {
-		if (props.stamina) {
-			props.stamina.heal(damageValue);
-		}
-		setDamageValue(0);
-	};
-
-	const addTemp = () => {
-		if (props.staminaTemp) {
-			props.staminaTemp.addTemp(damageValue);
-		}
-		setDamageValue(0);
-	};
-
-	const getHealthControls = () => {
+	const captain = props.captain ? props.captain.candidates.find(m => m.id === props.captain!.captainID) : undefined;
+	const getStaminaControls = () => {
 		return (
-			<Space orientation='vertical' style={{ flex: '1 1 0', width: '100%' }}>
-				{
-					props.stamina && props.recoveries ?
-						<Segmented
-							block={true}
-							options={[
-								{ value: 'stamina', label: 'Stamina' },
-								{ value: 'recoveries', label: 'Recoveries' }
-							]}
-							value={page}
-							onChange={setPage}
-						/>
-						: null
-				}
-				{
-					page === 'stamina' ?
-						<Space orientation='vertical' style={{ width: '100%' }}>
-							<NumberSpin
-								style={{ flex: '1 1 0' }}
-								min={0}
-								steps={[ 1, 10 ]}
-								value={damageValue}
-								onChange={setDamageValue}
-							>
-								<InputNumber
-									className='spin-middle'
-									style={{ width: '100%' }}
-									controls={false}
-									min={0}
-									value={damageValue}
-									onChange={value => setDamageValue(Math.round(value || 0))}
-									onFocus={e => e.target.select()}
-								/>
-							</NumberSpin>
-							<Button block={true} disabled={damageValue === 0} onClick={takeDamage}>Take Damage</Button>
-							<Button block={true} disabled={damageValue === 0} onClick={heal}>Regain Stamina</Button>
-							{props.staminaTemp ? <Button block={true} disabled={damageValue === 0} onClick={addTemp}>Add Temporary Stamina</Button> : null}
-						</Space>
-						: null
-				}
-				{
-					page === 'recoveries' ?
-						<Space orientation='vertical' style={{ width: '100%' }}>
-							<Button
-								block={true}
-								className='tall-button'
-								disabled={(props.stamina!.staminaDamage === 0) || (props.recoveries!.recoveriesUsed >= props.recoveries!.recoveriesMax)}
-								onClick={props.recoveries!.spendRecovery}
-							>
-								<div>
-									<div>Spend a Recovery</div>
-									<div className='subtext'>
-										Regain up to {props.recoveries!.recoveryValue} Stamina
-									</div>
-								</div>
-							</Button>
-							<Button
-								block={true}
-								className='tall-button'
-								disabled={props.recoveries!.recoveriesUsed >= props.recoveries!.recoveriesMax}
-								onClick={() => props.recoveries!.setValue(props.recoveries!.recoveriesUsed + 1)}
-							>
-								<div>
-									<div>Spend a Recovery</div>
-									<div className='subtext'>
-										Don't regain Stamina
-									</div>
-								</div>
-							</Button>
-							<Button
-								block={true}
-								disabled={props.recoveries!.recoveriesUsed === 0}
-								onClick={() => props.recoveries!.setValue(props.recoveries!.recoveriesUsed - 1)}
-							>
-								Regain a Recovery
-							</Button>
-						</Space>
-						: null
-				}
-			</Space>
+			<StaminaControls
+				onTakeDamage={props.stamina!.takeDamage}
+				onHeal={props.stamina!.heal}
+				onAddTemp={props.staminaTemp ? props.staminaTemp.addTemp : undefined}
+			/>
+		);
+	};
+
+	const getRecoveriesControls = () => {
+		return (
+			<Button
+				block={true}
+				className='tall-button'
+				disabled={(props.stamina!.staminaDamage === 0) || (props.recoveries!.recoveriesUsed >= props.recoveries!.recoveriesMax)}
+				onClick={props.recoveries!.spendRecovery}
+			>
+				<div>
+					<div>Spend a Recovery</div>
+					<div className='subtext'>
+						Regain up to {props.recoveries!.recoveryValue} Stamina
+					</div>
+				</div>
+			</Button>
 		);
 	};
 
@@ -733,8 +688,14 @@ const HealthPanel = (props: Props) => {
 			{
 				props.stamina ?
 					<div className='health-panel-stamina'>
-						<HealthGauge stamina={props.stamina} staminaTemp={props.staminaTemp} recoveries={props.recoveries} />
-						{getHealthControls()}
+						<HealthGauge
+							stamina={props.stamina}
+							staminaTemp={props.staminaTemp}
+							recoveries={props.recoveries}
+							staminaControls={getStaminaControls()}
+							recoveriesControls={props.recoveries ? getRecoveriesControls() : undefined}
+							onChangeRecoveriesUsed={props.recoveries ? props.recoveries.setValue : undefined}
+						/>
 					</div>
 					: null
 			}
@@ -776,69 +737,94 @@ Your allies can help you spend Recoveries in combat, and you can spend Recoverie
 					: null
 			}
 			{
-				props.showToggles && (props.hidden || props.defeated || props.captain) ?
+				props.showToggles && (props.hidden || props.defeated || props.reactionUsed || props.captain) ?
 					<>
-						<Flex align='center' justify='space-evenly' gap={10} style={{ margin: '10px 0' }}>
+						<div className='health-panel-toggles'>
 							{
 								props.hidden ?
-									<div className='toggle-button'>
-										<div className='toggle-button-label'>Hiding</div>
-										<Segmented
-											block={true}
-											options={[
-												{ value: true, label: 'Hidden' },
-												{ value: false, label: 'Visible' }
-											]}
-											value={props.hidden.value}
-											onChange={props.hidden.setValue}
-										/>
-									</div>
+									<LabelControl
+										label='Hiding'
+										control={
+											<Segmented
+												block={true}
+												options={[
+													{ value: true, label: 'Hidden' },
+													{ value: false, label: 'Visible' }
+												]}
+												value={props.hidden.value}
+												onChange={props.hidden.setValue}
+											/>
+										}
+									/>
 									: null
 							}
 							{
 								props.defeated ?
-									<div className='toggle-button'>
-										<div className='toggle-button-label'>State</div>
-										<Segmented
-											block={true}
-											options={[
-												{ value: true, label: 'Defeated' },
-												{ value: false, label: 'Active' }
-											]}
-											value={props.defeated.value}
-											onChange={props.defeated.setValue}
-										/>
-									</div>
+									<LabelControl
+										label='State'
+										control={
+											<Segmented
+												block={true}
+												options={[
+													{ value: true, label: 'Defeated' },
+													{ value: false, label: 'Active' }
+												]}
+												value={props.defeated.value}
+												onChange={props.defeated.setValue}
+											/>
+										}
+									/>
+									: null
+							}
+							{
+								props.reactionUsed ?
+									<LabelControl
+										label='Reaction'
+										control={
+											<Segmented
+												block={true}
+												options={[
+													{ value: true, label: 'Used' },
+													{ value: false, label: 'Available' }
+												]}
+												value={props.reactionUsed.value}
+												onChange={props.reactionUsed.setValue}
+											/>
+										}
+									/>
 									: null
 							}
 							{
 								props.captain ?
-									<DropdownButton
-										style={{ flex: '1 1 0' }}
-										className='tall-button'
+									<LabelControl
 										label='Captain'
-										items={
-											props.captain.candidates.map(m => ({
-												key: m.id,
-												label: (
-													<div
-														style={{
-															padding: '5px 10px',
-															borderRadius: '5px',
-															background: (m.id === props.captain!.captainID ? 'var(--fs-accent-light)' : undefined),
-															color: (m.id === props.captain!.captainID ? 'rgb(255, 255, 255)' : undefined)
-														}}
-													>
-														<MonsterInfo monster={m} />
-													</div>
-												)
-											}))
+										control={
+											<DropdownButton
+												label={captain ? MonsterLogic.getMonsterName(captain) : 'No captain'}
+												items={
+													props.captain.candidates.map(m => ({
+														key: m.id,
+														label: (
+															<div
+																style={{
+																	padding: '5px 10px',
+																	borderRadius: '5px',
+																	background: (m.id === props.captain!.captainID ? 'var(--fs-accent-light)' : undefined),
+																	color: (m.id === props.captain!.captainID ? 'rgb(255, 255, 255)' : undefined)
+																}}
+															>
+																<MonsterInfo monster={m} />
+															</div>
+														)
+													}))
+												}
+												onClick={props.captain.setCaptainID}
+											/>
 										}
-										onClick={props.captain.setCaptainID}
 									/>
 									: null
 							}
-						</Flex>
+						</div>
 					</>
 					: null
 			}

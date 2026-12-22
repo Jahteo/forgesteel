@@ -1,6 +1,8 @@
 import { Alert, Button, Flex, Popover, Segmented, Space, Tag, Tooltip } from 'antd';
-import { CheckCircleOutlined, CloseCircleOutlined, DownOutlined, EllipsisOutlined, HeartFilled, PlusOutlined } from '@ant-design/icons';
+import { CSSProperties, useState } from 'react';
+import { CheckCircleOutlined, CloseCircleOutlined, DownOutlined, EllipsisOutlined, GiftOutlined, HeartFilled, PlusOutlined } from '@ant-design/icons';
 import { Encounter, EncounterGroup } from '@/models/encounter';
+import { GroupColorDot, GroupColorPicker } from '@/components/controls/group-color/group-color';
 import { HeroInfo, MonsterInfo, TerrainInfo } from '@/components/panels/token/token';
 import { Characteristic } from '@/enums/characteristic';
 import { Condition } from '@/models/condition';
@@ -16,14 +18,15 @@ import { Markdown } from '@/components/controls/markdown/markdown';
 import { Monster } from '@/models/monster';
 import { MonsterLogic } from '@/logic/monster-logic';
 import { MonsterOrganizationType } from '@/enums/monster-organization-type';
+import { NumberSpin } from '@/components/controls/number-spin/number-spin';
 import { Sourcebook } from '@/models/sourcebook';
 import { SourcebookLogic } from '@/logic/sourcebook-logic';
 import { Terrain } from '@/models/terrain';
 import { TerrainLogic } from '@/logic/terrain-logic';
 import { TextInput } from '@/components/controls/text-input/text-input';
 import { Toggle } from '@/components/controls/toggle/toggle';
+import { getEncounterGroupColor } from '@/data/encounter-group-colors';
 import { useDimensions } from '@/hooks/use-dimensions';
-import { useState } from 'react';
 
 import './encounter-group-panel.scss';
 
@@ -56,6 +59,8 @@ interface EncounterGroupHeroProps {
 	onRemoveMonsterFromSquad: (hero: Hero, slotID: string, monsterID: string) => void;
 	onSetMonsterDefeated: (monster: Monster, value: boolean) => void;
 	onSetMonsterHidden: (monster: Monster, value: boolean) => void;
+	// Whether the hero, or a monster they control, has taken their triggered action this round
+	onSetReactionUsed: (id: string, value: boolean) => void;
 	onDelete: (hero: Hero) => void;
 }
 
@@ -108,6 +113,7 @@ export const EncounterGroupHero = (props: EncounterGroupHeroProps) => {
 									value={props.hero.state.encounterState}
 									onChange={value => props.onSetState(props.hero, value as 'ready' | 'current' | 'finished')}
 								/>
+								<Toggle label='Reaction used' value={!!props.hero.state.reactionUsed} onChange={value => props.onSetReactionUsed(props.hero.id, value)} />
 								<DangerButton mode='block' onConfirm={() => props.onDelete(props.hero)} />
 							</div>
 						)}
@@ -186,6 +192,7 @@ export const EncounterGroupHero = (props: EncounterGroupHeroProps) => {
 								<Flex gap={3}>
 									{[ 'healthy', 'injured' ].includes(HeroLogic.getCombatState(props.hero)) ? null : <Tag variant='outlined'>{Format.capitalize(HeroLogic.getCombatState(props.hero))}</Tag>}
 									{props.hero.state.hidden ? <Tag variant='outlined'>Hidden</Tag> : null}
+									{props.hero.state.reactionUsed ? <Tag variant='outlined'>Reaction used</Tag> : null}
 									{props.hero.state.conditions.map(getConditionTag)}
 								</Flex>
 							</div>
@@ -271,6 +278,7 @@ export const EncounterGroupHero = (props: EncounterGroupHeroProps) => {
 									onSetDefeated={props.onSetMonsterDefeated}
 									onSetSlotDefeated={props.onSetSlotDefeated}
 									onSetHidden={props.onSetMonsterHidden}
+									onSetReactionUsed={props.onSetReactionUsed}
 									onRemove={monster => props.onRemoveMonsterFromSquad(props.hero, slot.id, monster.id)}
 								/>
 								{slot.monsters.length === 0 ? <div>Empty</div> : null}
@@ -293,11 +301,16 @@ interface EncounterGroupMonsterProps {
 	onSetSlotDefeated: (slot: EncounterSlot, value: boolean) => void;
 	onSetName: (group: EncounterGroup, value: string) => void;
 	onSetFaction: (group: EncounterGroup, value: FactionType) => void;
+	onSetColor: (group: EncounterGroup, value: string | undefined) => void;
+	onSetArrivesInRound: (group: EncounterGroup, value: number | undefined) => void;
 	onSetState: (group: EncounterGroup, value: 'ready' | 'current' | 'finished') => void;
 	onDuplicate: (group: EncounterGroup) => void;
 	onDelete: (group: EncounterGroup) => void;
 	onSetDefeated: (monster: Monster, value: boolean) => void;
 	onSetHidden: (monster: Monster, value: boolean) => void;
+	// Whether a monster has taken their triggered action this round
+	onSetReactionUsed: (id: string, value: boolean) => void;
+	onDuplicateMonster: (slot: EncounterSlot, monster: Monster) => void;
 	onRemoveMonster: (slot: EncounterSlot, monster: Monster) => void;
 	onMoveSlot: (slot: EncounterSlot, toGroupID: string) => void;
 	onCopySlot: (slot: EncounterSlot, toGroupID: string) => void;
@@ -314,9 +327,13 @@ export const EncounterGroupMonster = (props: EncounterGroupMonsterProps) => {
 
 	return (
 		<div className={className}>
-			<div className={`group-column ${props.group.faction.toLowerCase()}`}>
+			<div
+				className={`group-column ${props.group.faction.toLowerCase()}${getEncounterGroupColor(props.group.color) ? ' colored' : ''}`}
+				style={getEncounterGroupColor(props.group.color) ? { '--group-color': getEncounterGroupColor(props.group.color)!.value } as CSSProperties : undefined}
+			>
 				<Flex align='center' justify='space-between'>
 					<div className='group-name'>
+						<GroupColorDot color={props.group.color} />
 						{props.group.name || `Group ${props.index + 1}`}
 					</div>
 					<Popover
@@ -347,6 +364,31 @@ export const EncounterGroupMonster = (props: EncounterGroupMonsterProps) => {
 									value={props.group.faction}
 									onChange={value => props.onSetFaction(props.group, value)}
 								/>
+								<GroupColorPicker
+									disabled={defeated}
+									value={props.group.color}
+									onChange={value => props.onSetColor(props.group, value)}
+								/>
+								{
+									(props.group.arrivesInRound || 0) > props.encounter.round || props.group.encounterState === 'ready' ?
+										<Toggle
+											disabled={defeated}
+											label={(props.group.arrivesInRound || 0) > props.encounter.round ? `Reinforcements: joins at the start of round ${props.group.arrivesInRound}` : 'Hold back as reinforcements'}
+											value={(props.group.arrivesInRound || 0) > props.encounter.round}
+											onChange={checked => props.onSetArrivesInRound(props.group, checked ? Math.max(2, props.encounter.round + 1) : undefined)}
+										/>
+										: null
+								}
+								{
+									(props.group.arrivesInRound || 0) > props.encounter.round ?
+										<NumberSpin
+											label='Arrives in round'
+											value={props.group.arrivesInRound!}
+											min={Math.max(2, props.encounter.round + 1)}
+											onChange={value => props.onSetArrivesInRound(props.group, value)}
+										/>
+										: null
+								}
 								{
 									props.group.slots.map(slot => (
 										<DropdownButton
@@ -399,6 +441,8 @@ export const EncounterGroupMonster = (props: EncounterGroupMonsterProps) => {
 							onSetDefeated={props.onSetDefeated}
 							onSetSlotDefeated={props.onSetSlotDefeated}
 							onSetHidden={props.onSetHidden}
+							onSetReactionUsed={props.onSetReactionUsed}
+							onDuplicate={monster => props.onDuplicateMonster(slot, monster)}
 							onRemove={monster => props.onRemoveMonster(slot, monster)}
 						/>
 					))
@@ -417,6 +461,10 @@ interface MonsterSlotProps {
 	onSetSlotDefeated: (slot: EncounterSlot, value: boolean) => void;
 	onSetDefeated: (monster: Monster, value: boolean) => void;
 	onSetHidden: (monster: Monster, value: boolean) => void;
+	// Whether a monster has taken their triggered action this round (leave it out where there's no running encounter)
+	onSetReactionUsed?: (id: string, value: boolean) => void;
+	// Adds a fresh copy of the monster to its slot (leave it out where the slot has its own way to add monsters)
+	onDuplicate?: (monster: Monster) => void;
 	onRemove: (monster: Monster) => void;
 }
 
@@ -431,6 +479,11 @@ export const MonsterSlot = (props: MonsterSlotProps) => {
 	const [ showMonsters, setShowMonsters ] = useState<boolean>(!isMinionSlot);
 
 	const monsterGroup = SourcebookLogic.getMonsterGroup(props.sourcebooks, props.slot.monsterID);
+	const allItems = SourcebookLogic.getItems(props.sourcebooks);
+	const itemTags = props.slot.customization.itemIDs
+		.map(id => allItems.find(i => i.id === id))
+		.filter(i => !!i)
+		.map(i => <Tag key={`item-${i.id}`} variant='outlined' icon={<GiftOutlined />}>{i.name}</Tag>);
 
 	const getMinionCountMessage = () => {
 		if (!isMinionSlot) {
@@ -549,6 +602,7 @@ export const MonsterSlot = (props: MonsterSlotProps) => {
 							<div className='conditions-column'>
 								<Flex gap={3}>
 									{getMinionCaptainTag()}
+									{itemTags}
 									{props.slot.state.conditions.map(getConditionTag)}
 								</Flex>
 							</div>
@@ -648,6 +702,8 @@ export const MonsterSlot = (props: MonsterSlotProps) => {
 									<Flex gap={3}>
 										{[ 'healthy', 'injured' ].includes(MonsterLogic.getCombatState(monster)) ? null : <Tag variant='outlined'>{Format.capitalize(MonsterLogic.getCombatState(monster))}</Tag>}
 										{monster.state.hidden ? <Tag variant='outlined'>Hidden</Tag> : null}
+										{monster.state.reactionUsed ? <Tag variant='outlined'>Reaction used</Tag> : null}
+										{isMinionSlot ? null : itemTags}
 										{monster.state.conditions.map(getConditionTag)}
 									</Flex>
 								</div>
@@ -677,10 +733,16 @@ export const MonsterSlot = (props: MonsterSlotProps) => {
 										/>
 										<Toggle label='Hidden' value={monster.state.hidden} onChange={value => props.onSetHidden(monster, value)} />
 										{
-											isMinionSlot ?
-												<DangerButton mode='block' label='Remove From Squad' onConfirm={() => props.onRemove(monster)} />
+											props.onSetReactionUsed ?
+												<Toggle label='Reaction used' value={monster.state.reactionUsed} onChange={value => props.onSetReactionUsed!(monster.id, value)} />
 												: null
 										}
+										{
+											props.onDuplicate ?
+												<Button block={true} onClick={() => props.onDuplicate!(monster)}>Duplicate</Button>
+												: null
+										}
+										<DangerButton mode='block' label={isMinionSlot ? 'Remove From Squad' : 'Remove'} onConfirm={() => props.onRemove(monster)} />
 									</div>
 								)}
 							>

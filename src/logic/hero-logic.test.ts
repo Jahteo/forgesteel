@@ -664,6 +664,60 @@ describe('test modifiers', () => {
 		expect(ids).toEqual([ 'presence', 'anyTest', 'sneak' ]);
 	});
 
+	it('marks a skill with the modifiers that always apply to it, and leaves out conditional ones', () => {
+		mockFeatures([
+			modifier('sneak', { skills: [ 'Sneak' ], modifier: RollModifierType.DoubleEdge }),
+			modifier('intrigue', { skillLists: [ SkillList.Intrigue ], modifier: RollModifierType.Bane }),
+			modifier('sneakSometimes', { skills: [ 'Sneak' ], condition: 'When the trophy is visible' }),
+			modifier('climb', { skills: [ 'Climb' ], condition: 'When frightened' })
+		]);
+
+		const hero = FactoryLogic.createHero();
+
+		expect(HeroLogic.getSkillModifiers(hero, skill('Sneak', SkillList.Intrigue))).toEqual([ RollModifierType.DoubleEdge, RollModifierType.Bane ]);
+		expect(HeroLogic.getSkillModifiers(hero, skill('Climb', SkillList.Exploration))).toEqual([]);
+		// the conditional ones are still offered when the roll is made
+		expect(HeroLogic.getRollModifiersForSkill(hero, skill('Climb', SkillList.Exploration)).map(f => f.id)).toEqual([ 'climb' ]);
+	});
+
+	it('nets the modifiers that always apply to a characteristic, and leaves out situational ones', () => {
+		mockFeatures([
+			modifier('might', { characteristics: [ Characteristic.Might ], modifier: RollModifierType.DoubleEdge }),
+			modifier('mightBane', { characteristics: [ Characteristic.Might ], modifier: RollModifierType.Bane }),
+			modifier('agility', { characteristics: [ Characteristic.Agility ] }),
+			modifier('agilityBane', { characteristics: [ Characteristic.Agility ], modifier: RollModifierType.Bane }),
+			modifier('presenceSkill', { characteristics: [ Characteristic.Presence ], skills: [ 'Flirt' ] }),
+			modifier('presenceList', { characteristics: [ Characteristic.Presence ], skillLists: [ SkillList.Interpersonal ] }),
+			modifier('reasonSometimes', { characteristics: [ Characteristic.Reason ], condition: 'When recalling lore' }),
+			modifier('reasonBane', { characteristics: [ Characteristic.Reason ], modifier: RollModifierType.Bane }),
+			modifier('strike', { rollType: RollType.Strike })
+		]);
+
+		const hero = FactoryLogic.createHero();
+
+		// a double edge and a bane
+		expect(HeroLogic.getTestModifier(hero, Characteristic.Might)).toBe(RollModifierType.Edge);
+		// an edge and a bane
+		expect(HeroLogic.getTestModifier(hero, Characteristic.Agility)).toBeNull();
+		// only with certain skills
+		expect(HeroLogic.getTestModifier(hero, Characteristic.Presence)).toBeNull();
+		// the conditional edge doesn't cancel the bane
+		expect(HeroLogic.getTestModifier(hero, Characteristic.Reason)).toBe(RollModifierType.Bane);
+		expect(HeroLogic.getTestModifier(hero, Characteristic.Intuition)).toBeNull();
+	});
+
+	it('counts an unconditional modifier on all tests for every characteristic', () => {
+		mockFeatures([
+			modifier('anyTest', {}),
+			modifier('intuition', { characteristics: [ Characteristic.Intuition ] })
+		]);
+
+		const hero = FactoryLogic.createHero();
+
+		expect(HeroLogic.getTestModifier(hero, Characteristic.Might)).toBe(RollModifierType.Edge);
+		expect(HeroLogic.getTestModifier(hero, Characteristic.Intuition)).toBe(RollModifierType.DoubleEdge);
+	});
+
 	it('offers ability modifiers scoped to the ability, and strike modifiers only to strikes', () => {
 		mockFeatures([
 			modifier('thisManeuver', { rollType: RollType.Knockback }),
@@ -1296,5 +1350,41 @@ describe('createRandomHero', () => {
 			const selectedIDs = createHeroes(onlyClass(triglav, vampire.id)).flatMap(hero => getSelections(hero).flatMap(s => s.selectedIDs));
 			expect(selectedIDs.some(id => subclassAbilityIDs.includes(id))).toBe(true);
 		});
+	});
+});
+
+describe('inferPrimaryCharacteristics', () => {
+	const makeClass = (options: Characteristic[][], values: Partial<Record<Characteristic, number>>) => {
+		const heroClass = FactoryLogic.createClass();
+		heroClass.primaryCharacteristicsOptions = options;
+		heroClass.primaryCharacteristics = [];
+		heroClass.characteristics = Object.entries(values).map(([ characteristic, value ]) => ({ characteristic: characteristic as Characteristic, value: value! }));
+		return heroClass;
+	};
+
+	it('keeps primary characteristics that were already chosen', () => {
+		const heroClass = makeClass([ [ Characteristic.Might ], [ Characteristic.Reason ] ], {});
+		heroClass.primaryCharacteristics = [ Characteristic.Reason ];
+		expect(HeroLogic.inferPrimaryCharacteristics(heroClass)).toEqual([ Characteristic.Reason ]);
+	});
+
+	it('uses the only option a class has', () => {
+		const heroClass = makeClass([ [ Characteristic.Agility, Characteristic.Presence ] ], {});
+		expect(HeroLogic.inferPrimaryCharacteristics(heroClass)).toEqual([ Characteristic.Agility, Characteristic.Presence ]);
+	});
+
+	it('picks the one option the characteristic values point to', () => {
+		const heroClass = makeClass([ [ Characteristic.Might ], [ Characteristic.Reason ] ], { [Characteristic.Might]: 1, [Characteristic.Reason]: 2 });
+		expect(HeroLogic.inferPrimaryCharacteristics(heroClass)).toEqual([ Characteristic.Reason ]);
+	});
+
+	it('leaves the choice open when the values fit more than one option', () => {
+		const heroClass = makeClass([ [ Characteristic.Might ], [ Characteristic.Reason ] ], { [Characteristic.Might]: 2, [Characteristic.Reason]: 2 });
+		expect(HeroLogic.inferPrimaryCharacteristics(heroClass)).toEqual([]);
+	});
+
+	it('leaves the choice open before any values are set', () => {
+		const heroClass = makeClass([ [ Characteristic.Might ], [ Characteristic.Reason ] ], {});
+		expect(HeroLogic.inferPrimaryCharacteristics(heroClass)).toEqual([]);
 	});
 });

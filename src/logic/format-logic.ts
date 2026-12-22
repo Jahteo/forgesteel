@@ -76,7 +76,9 @@ export class FormatLogic {
 		return sections.join(' ') || '+0';
 	};
 
-	static getPlotLinkTitle = (link: PlotLink, parentPlot: Plot) => {
+	// parentPlot is the plot holding both ends of the link: the adventure's plot for its top-level points,
+	// or the plot point they're inside
+	static getPlotLinkTitle = (link: PlotLink, parentPlot: Plot | undefined) => {
 		let plotPointName = 'Link';
 
 		if (parentPlot) {
@@ -103,7 +105,7 @@ export class FormatLogic {
 	static getConstant = (text: string) => {
 		let constant = 0;
 
-		const constantMatch = text.match(/(?<c>(?<!d)\d+(?!d|\s?(x|times)))\s*/);
+		const constantMatch = text.match(/(?<c>(?<![d\d])\d+(?![d\d]|\s?(x|×|times)))\s*/);
 		if (constantMatch && constantMatch.groups) {
 			constant = parseInt(constantMatch.groups['c']);
 		}

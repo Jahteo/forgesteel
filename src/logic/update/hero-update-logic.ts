@@ -34,6 +34,11 @@ export class HeroUpdateLogic {
 			hero.folder = '';
 		}
 
+		// Hero tokens used to be counted per hero; they're now the party's, in the session (the old counts are dropped)
+		if (hero.state) {
+			delete (hero.state as unknown as { heroTokens?: number }).heroTokens;
+		}
+
 		if (hero.isActive === undefined) {
 			const legacy = (hero as unknown as { isDisabled?: boolean | string }).isDisabled;
 			if (legacy !== undefined) {
@@ -326,6 +331,8 @@ export class HeroUpdateLogic {
 					// Characteristics
 					hero.class.primaryCharacteristics = original.class.primaryCharacteristics;
 					hero.class.characteristics = original.class.characteristics;
+					// Heroes made from a pregen were saved without them
+					hero.class.primaryCharacteristics = HeroLogic.inferPrimaryCharacteristics(hero.class);
 
 					// Update subclass
 					hero.class.subclasses.forEach(sc => {

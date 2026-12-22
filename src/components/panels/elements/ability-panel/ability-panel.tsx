@@ -1,7 +1,8 @@
 import { Ability, AbilitySectionField, AbilitySectionPackage, AbilitySectionRoll, AbilitySectionText } from '@/models/ability';
-import { Alert, Flex, Space, Tag } from 'antd';
-import { CSSProperties, useState } from 'react';
-import { CopyOutlined, ThunderboltFilled, ThunderboltOutlined } from '@ant-design/icons';
+import { Alert, Flex, Popover, Space, Tag } from 'antd';
+import { CSSProperties, Fragment, useState } from 'react';
+import { CopyOutlined, ThunderboltFilled, ThunderboltOutlined, WarningFilled } from '@ant-design/icons';
+import { HeaderTag, HeaderText } from '@/components/controls/header-text/header-text';
 import { Pill, ResourcePill } from '@/components/controls/pill/pill';
 import { AbilityData } from '@/data/ability-data';
 import { AbilityInfoPanel } from '@/components/panels/ability-info/ability-info-panel';
@@ -14,7 +15,7 @@ import { ConditionType } from '@/enums/condition-type';
 import { ErrorBoundary } from '@/components/controls/error-boundary/error-boundary';
 import { FeatureType } from '@/enums/feature-type';
 import { Field } from '@/components/controls/field/field';
-import { HeaderText } from '@/components/controls/header-text/header-text';
+import { FormatLogic } from '@/logic/format-logic';
 import { Hero } from '@/models/hero';
 import { HeroLogic } from '@/logic/hero-logic';
 import { Markdown } from '@/components/controls/markdown/markdown';
@@ -35,10 +36,14 @@ interface Props {
 	monster?: Monster;
 	cost?: number | 'signature';
 	repeatable?: boolean;
-	tags?: string[];
+	tags?: HeaderTag[];
 	highlightTier?: number;
 	odds?: number[];
 	mode?: PanelMode;
+	// How the conditions that affect the ability are shown: each spelled out in a box of its own or, where the card is one of many and they're explained elsewhere on screen, named on one line (and spelled out in each one's tooltip)
+	warnings?: 'full' | 'brief';
+	// A row is the ability at a glance, for a list on a small screen: its name, what it costs, and how and on whom it's used
+	layout?: 'card' | 'row';
 	style?: CSSProperties;
 }
 
@@ -75,7 +80,12 @@ export const AbilityPanel = (props: Props) => {
 	};
 
 	const autoCalcAvailable = () => {
-		if (props.hero && (props.ability.sections || []).some(s => s.type === 'roll')) {
+		// Only a hero's values can be worked out
+		if (!props.hero) {
+			return false;
+		}
+
+		if ((props.ability.sections || []).some(s => s.type === 'roll')) {
 			return true;
 		}
 
@@ -84,7 +94,9 @@ export const AbilityPanel = (props: Props) => {
 			...(props.ability.sections || []).filter(s => s.type === 'field').map(s => s.effect)
 		];
 
-		return texts.some(text => AbilityLogic.getTextEffect(text, props.hero) !== text);
+		// Compare against the text without a hero rather than the raw text, since some
+		// formatting (such as potency chips) is applied either way and isn't a calculation
+		return texts.some(text => AbilityLogic.getTextEffect(text, props.hero) !== AbilityLogic.getTextEffect(text, undefined));
 	};
 
 	const getWarnings = () => {
@@ -182,6 +194,21 @@ export const AbilityPanel = (props: Props) => {
 		return warnings;
 	};
 
+	// Each condition by name, with what it does to this ability a hover (or a tap) away.
+	// A chip keeps its clicks to itself, as the card or row it's on is usually something to click as well
+	const getWarningChips = () => {
+		return getWarnings().map((warn, n) => (
+			<Popover
+				key={n}
+				trigger={[ 'hover', 'click' ]}
+				title={warn.label}
+				content={<div style={{ maxWidth: '260px' }}>{warn.text}</div>}
+			>
+				<span className='warning-name' onClick={e => e.stopPropagation()}>{warn.label}</span>
+			</Popover>
+		));
+	};
+
 	const getRibbon = () => {
 		if (isSignature) {
 			return (
@@ -274,9 +301,48 @@ export const AbilityPanel = (props: Props) => {
 
 	// Where the ability is browsed rather than used, show that it can't be chosen at level 1;
 	// on a hero's sheet it has already been chosen
-	const tags = [ ...(props.tags || []) ];
+	const tags: HeaderTag[] = [ ...(props.tags || []) ];
 	if (!props.hero && (props.ability.minLevel > 1)) {
 		tags.push(`Level ${props.ability.minLevel}+`);
+	}
+
+	if (props.layout === 'row') {
+		const distance = props.ability.distance.map(d => AbilityLogic.getDistance(d, props.ability, props.hero)).join(' or ');
+		const facts = [
+			FormatLogic.getAbilityType(props.ability.type),
+			distance,
+			props.ability.target !== distance ? props.ability.target : ''
+		].filter(f => !!f);
+		const warnings = getWarnings();
+
+		return (
+			<ErrorBoundary>
+				<div className='ability-panel row' data-usage={AbilityLogic.getUsageMonogram(props.ability, props.hero) || undefined} style={props.style}>
+					<div className='row-main'>
+						<div className='row-name'>{props.ability.name || 'Unnamed Ability'}</div>
+						<div className='row-facts'>
+							{
+								facts.map((f, n) => (
+									<Fragment key={n}>
+										{n > 0 ? ' · ' : null}
+										<Markdown useSpan={true} text={f} />
+									</Fragment>
+								))
+							}
+						</div>
+						{
+							warnings.length > 0 ?
+								<div className='ability-warnings-brief'>
+									<WarningFilled className='warning-icon' aria-hidden={true} />
+									{getWarningChips()}
+								</div>
+								: null
+						}
+					</div>
+					{getRibbon()}
+				</div>
+			</ErrorBoundary>
+		);
 	}
 
 	if (props.mode !== PanelMode.Full) {
@@ -295,26 +361,60 @@ export const AbilityPanel = (props: Props) => {
 		);
 	}
 
+	// The cost pill and where the ability comes from, in a line above the name
+	const ribbon = getRibbon();
+	const eyebrow = (ribbon || (tags.length > 0)) ?
+		<div className='ability-eyebrow'>
+			{ribbon}
+			{
+				tags.length > 0 ?
+					<div className='ability-source'>
+						{
+							tags.map((t, n) => (
+								<Fragment key={n}>
+									{n > 0 ? ' · ' : null}
+									{typeof t === 'string' ? t : <span title={t.title}>{t.label}</span>}
+								</Fragment>
+							))
+						}
+					</div>
+					: null
+			}
+		</div>
+		: null;
+
 	const rollModifiers = props.hero ? HeroLogic.getRollModifiersForAbility(props.hero, props.ability) : [];
 
 	return (
 		<ErrorBoundary>
-			<div className='ability-panel' id={SheetFormatter.getPageId('ability', props.ability.id)} style={props.style}>
-				<Space orientation='vertical' style={{ marginTop: '15px', width: '100%' }}>
-					{
-						getWarnings().map((warn, n) => (
-							<Alert
-								key={n}
-								type='warning'
-								showIcon={true}
-								title={<div><b>{warn.label}</b>: {warn.text}</div>}
-							/>
-						))
-					}
-				</Space>
+			<div className='ability-panel' id={SheetFormatter.getPageId('ability', props.ability.id)} data-usage={AbilityLogic.getUsageMonogram(props.ability, props.hero) || undefined} data-cost={isSignature ? 'signature' : (getCost() > 0 ? 'resource' : undefined)} style={props.style}>
+				{
+					(props.ability.type.usage === AbilityUsage.VillainAction) && props.ability.type.order ?
+						<div className='ability-order'>{props.ability.type.order}</div>
+						: null
+				}
+				{
+					props.warnings === 'brief' ?
+						<div className='ability-warnings-brief'>
+							{getWarnings().length > 0 ? <WarningFilled className='warning-icon' aria-hidden={true} /> : null}
+							{getWarningChips()}
+						</div>
+						:
+						<Space orientation='vertical' style={{ marginTop: '15px', width: '100%' }}>
+							{
+								getWarnings().map((warn, n) => (
+									<Alert
+										key={n}
+										type='warning'
+										showIcon={true}
+										title={<div><b>{warn.label}</b>: {warn.text}</div>}
+									/>
+								))
+							}
+						</Space>
+				}
+				{eyebrow}
 				<HeaderText
-					ribbon={getRibbon()}
-					tags={tags}
 					extra={
 						<ButtonGroup
 							buttons={[
@@ -338,7 +438,7 @@ export const AbilityPanel = (props: Props) => {
 				<Markdown text={props.ability.description} className='ability-description-text' />
 				{
 					keywords.length > 0 ?
-						<Flex gap={3}>{keywords.map((k, n) => <Tag key={n} variant='outlined'>{k}</Tag>)}</Flex>
+						<Flex className='ability-keywords' gap={4} wrap={true}>{keywords.map((k, n) => <Tag key={n} variant='outlined'>{k}</Tag>)}</Flex>
 						: null
 				}
 				<AbilityInfoPanel ability={props.ability} hero={props.hero} />
