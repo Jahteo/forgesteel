@@ -1,4 +1,4 @@
-import { Alert, Button, Flex, Popover, Segmented, Space, Tag } from 'antd';
+import { Alert, Button, Flex, Popover, Segmented, Space, Tag, Tooltip } from 'antd';
 import { CSSProperties, useState } from 'react';
 import { CheckCircleOutlined, CloseCircleOutlined, DownOutlined, EllipsisOutlined, GiftOutlined, HeartFilled, PlusOutlined } from '@ant-design/icons';
 import { Encounter, EncounterGroup } from '@/models/encounter';
