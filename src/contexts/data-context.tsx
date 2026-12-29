@@ -1,5 +1,4 @@
-import { ActionDispatch, PropsWithChildren, createContext, useContext, useMemo, useReducer } from 'react';
-import { Analytics } from '@/utils/analytics';
+import { ActionDispatch, PropsWithChildren, createContext, useContext, useEffect, useMemo, useReducer } from 'react';
 import { Collections } from '@/utils/collections';
 import { DataService } from '@/services/data-service';
 import { ExtensionLogic } from '@/logic/extension-logic';
@@ -9,22 +8,24 @@ import { Session } from '@/models/session';
 import { Sourcebook } from '@/models/sourcebook';
 import { SourcebookLogic } from '@/logic/sourcebook-logic';
 import { Utils } from '@/utils/utils';
+import { useMotion } from '@/hooks/use-motion';
+import { useSignatureDisplay } from '@/hooks/use-signature-display';
 
 interface DataManagerDispatchers {
-	options: ActionDispatch<[ReducerAction<Options>]>;
-	session: ActionDispatch<[ReducerAction<Session>]>;
-	hiddenSourcebooks: ActionDispatch<[ReducerAction<string[]>]>;
-	hero: ActionDispatch<[ReducerAction<Hero>]>;
-	sourcebooks: ActionDispatch<[ReducerAction<Sourcebook>]>;
+	options: ActionDispatch<[ ReducerAction<Options> ]>;
+	session: ActionDispatch<[ ReducerAction<Session> ]>;
+	hiddenSourcebooks: ActionDispatch<[ ReducerAction<string[]> ]>;
+	hero: ActionDispatch<[ ReducerAction<Hero> ]>;
+	sourcebooks: ActionDispatch<[ ReducerAction<Sourcebook> ]>;
 }
 
 export class DataManager {
 	private readonly dataService: DataService;
-	private readonly optionsDispatch: ActionDispatch<[ReducerAction<Options>]>;
-	private readonly sessionDispatch: ActionDispatch<[ReducerAction<Session>]>;
-	private readonly hiddenSourcebooksDispatch:	ActionDispatch<[ReducerAction<string[]>]>;
-	private readonly heroDispatch: ActionDispatch<[ReducerAction<Hero>]>;
-	private readonly sourcebookDispatch: ActionDispatch<[ReducerAction<Sourcebook>]>;
+	private readonly optionsDispatch: ActionDispatch<[ ReducerAction<Options> ]>;
+	private readonly sessionDispatch: ActionDispatch<[ ReducerAction<Session> ]>;
+	private readonly hiddenSourcebooksDispatch:	ActionDispatch<[ ReducerAction<string[]> ]>;
+	private readonly heroDispatch: ActionDispatch<[ ReducerAction<Hero> ]>;
+	private readonly sourcebookDispatch: ActionDispatch<[ ReducerAction<Sourcebook> ]>;
 
 	constructor(service: DataService, dispatchers: DataManagerDispatchers) {
 		this.dataService = service;
@@ -73,6 +74,20 @@ export class DataManager {
 					payload: hero
 				});
 			});
+	}
+
+	/**
+	 * Read a hero from storage again (it may have been changed in another window); the hero list is updated if it differs.
+	 */
+	async refreshHero(current: Hero) {
+		const stored = await this.dataService.getHero(current.id);
+		if (stored && (JSON.stringify(stored) !== JSON.stringify(current))) {
+			this.heroDispatch({
+				type: ReducerActionKind.UPDATE,
+				payload: stored
+			});
+		}
+		return stored;
 	}
 
 	async deleteHero(hero: Hero) {
@@ -151,6 +166,13 @@ export function DataManagerProvider(props: PropsWithChildren<DataManagerProps>) 
 		[ builtInSourcebooks, sourcebooks ]
 	);
 
+	useSignatureDisplay(options.signatureDisplay);
+	// Styles key off this, as does getMotion in utils/motion. It's 'off' on a device that asks for reduced motion.
+	const motion = useMotion(options.motion);
+	useEffect(() => {
+		document.documentElement.setAttribute('data-motion', motion);
+	}, [ motion ]);
+
 	const dataManager = new DataManager(dataService, {
 		options: optionsDispatch,
 		session: sessionDispatch,
@@ -177,13 +199,9 @@ export function DataManagerProvider(props: PropsWithChildren<DataManagerProps>) 
 				const hero = action.payload;
 				const copy = Utils.copy(currentHeroes);
 				if (currentHeroes.some(h => h.id === hero.id)) {
-					Analytics.logHeroEdited(hero);
-
 					const list = copy.map(h => h.id === hero.id ? hero : h);
 					newHeroes = list;
 				} else {
-					Analytics.logHeroCreated(hero);
-
 					copy.push(hero);
 					Collections.sort(copy, h => h.name);
 					newHeroes = copy;

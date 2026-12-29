@@ -13,7 +13,7 @@ import { Utils } from '@/utils/utils';
 import localforage from 'localforage';
 import { notification } from 'antd';
 
-const HERO_SAVE_DEBOUNCE_MS = 400;
+export const HERO_SAVE_DEBOUNCE_MS = 400;
 
 interface PendingHeroSave {
 	hero: Hero;
@@ -23,13 +23,12 @@ interface PendingHeroSave {
 
 interface Props {
 	notify: ReturnType<typeof notification.useNotification>[0];
-	playerView: Window | null;
 	connectionSettings: ConnectionSettings;
 	dataService: DataService;
 }
 
 export const usePersistence = (props: Props) => {
-	const { notify, playerView } = props;
+	const { notify } = props;
 	const heroes = useHeroes();
 	const builtInSourcebooks = useBuiltInSourcebooks();
 	const dataManager = useDataManager();
@@ -107,11 +106,6 @@ export const usePersistence = (props: Props) => {
 					description: Utils.getErrorMessage(err),
 					placement: 'top'
 				});
-			})
-			.then(() => {
-				if (playerView) {
-					playerView.location.reload();
-				}
 			});
 	};
 

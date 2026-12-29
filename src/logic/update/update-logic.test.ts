@@ -4,20 +4,37 @@ import { Options } from '@/models/options';
 import { UpdateLogic } from '@/logic/update/update-logic';
 
 describe('updateOptions', () => {
-	it('shows tips by default when updating existing options', () => {
-		const options = {} as Options;
-
-		UpdateLogic.updateOptions(options);
-
-		expect(options.showTips).toBe(true);
-	});
-
 	it('shows 3D dice by default when updating existing options', () => {
 		const options = {} as Options;
 
 		UpdateLogic.updateOptions(options);
 
 		expect(options.show3DDice).toBe(false);
+	});
+
+	it('gives existing options plastic dice', () => {
+		const options = {} as Options;
+
+		UpdateLogic.updateOptions(options);
+
+		expect(options.diceStyle).toBe('plastic');
+	});
+
+	it('gives existing options dice of the usual colour', () => {
+		const options = {} as Options;
+
+		UpdateLogic.updateOptions(options);
+
+		expect(options.diceColor).toBe('#1c1c1e');
+		expect(options.diceMarkingsColor).toBeNull();
+	});
+
+	it('keeps the dice quiet in existing options', () => {
+		const options = {} as Options;
+
+		UpdateLogic.updateOptions(options);
+
+		expect(options.diceSound).toBe(false);
 	});
 });
 
@@ -120,5 +137,29 @@ describe('updateFeature', () => {
 		UpdateLogic.updateFeature(feature);
 
 		expect(feature.data.maxLevel).toBe(10);
+	});
+});
+
+describe('updateTacticalMap', () => {
+	it('turns old openable walls into doors, and other old walls into masonry, and drops the old flag', () => {
+		const map = FactoryLogic.createTacticalMap();
+		const oldWall = (isOpenable: boolean) => {
+			const wall = FactoryLogic.createMapWall() as ReturnType<typeof FactoryLogic.createMapWall> & { isOpenable?: boolean };
+			delete (wall as { texture?: string }).texture;
+			wall.isOpenable = isOpenable;
+			return wall;
+		};
+		const door = oldWall(true);
+		const wall = oldWall(false);
+		const glass = { ...FactoryLogic.createMapWall(), texture: 'window' as const, isOpenable: false };
+		map.items.push(door, wall, glass);
+
+		UpdateLogic.updateTacticalMap(map);
+
+		expect(door.texture).toBe('door');
+		expect(wall.texture).toBe('masonry');
+		// A wall that already has a texture keeps it
+		expect(glass.texture).toBe('window');
+		map.items.forEach(item => expect('isOpenable' in item).toBe(false));
 	});
 });

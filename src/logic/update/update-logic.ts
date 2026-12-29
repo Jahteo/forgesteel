@@ -1,9 +1,12 @@
+import { Encounter, EncounterObjective } from '@/models/encounter';
 import { Feature, FeatureMaliceAbility, FeatureMaliceAbilityData } from '@/models/feature';
+import { MapWall, TacticalMap } from '@/models/tactical-map';
 import { Ability } from '@/models/ability';
 import { AbilityUsage } from '@/enums/ability-usage';
 import { Adventure } from '@/models/adventure';
 import { Ancestry } from '@/models/ancestry';
 import { AttitudeType } from '@/enums/attitude-type';
+import { CaptainLogic } from '@/logic/captain-logic';
 import { Career } from '@/models/career';
 import { Characteristic } from '@/enums/characteristic';
 import { Collections } from '@/utils/collections';
@@ -12,8 +15,8 @@ import { ConnectionSettings } from '@/models/connection-settings';
 import { Culture } from '@/models/culture';
 import { DamageType } from '@/enums/damage-type';
 import { Domain } from '@/models/domain';
-import { Encounter } from '@/models/encounter';
 import { EncounterDifficulty } from '@/enums/encounter-difficulty';
+import { EncounterObjectiveLogic } from '@/logic/encounter-objective-logic';
 import { Extension } from '@/models/extension';
 import { ExtensionChangeType } from '@/enums/extension-change-type';
 import { FactionType } from '@/enums/faction-type';
@@ -36,6 +39,7 @@ import { Options } from '@/models/options';
 import { PanelWidth } from '@/enums/panel-width';
 import { Perk } from '@/models/perk';
 import { PlotContentReference } from '@/models/plot';
+import { RegionMap } from '@/models/region-map';
 import { ResourceGainFrequency } from '@/enums/resource-gain-frequency';
 import { Session } from '@/models/session';
 import { SheetPageSize } from '@/enums/sheet-page-size';
@@ -43,7 +47,6 @@ import { Skill } from '@/models/skill';
 import { Sourcebook } from '@/models/sourcebook';
 import { SourcebookType } from '@/enums/sourcebook-type';
 import { SubClass } from '@/models/subclass';
-import { TacticalMap } from '@/models/tactical-map';
 import { Terrain } from '@/models/terrain';
 import { Title } from '@/models/title';
 import { Utils } from '@/utils/utils';
@@ -153,6 +156,10 @@ export class UpdateLogic {
 
 		if (settings.patreonConnections === undefined) {
 			settings.patreonConnections = [];
+		}
+
+		if (settings.useDropbox === undefined) {
+			settings.useDropbox = false;
 		}
 	};
 
@@ -302,33 +309,32 @@ export class UpdateLogic {
 			encounter.notes = [];
 		}
 
-		/* eslint-disable @typescript-eslint/no-deprecated */
-		if (encounter.objective) {
+		// Older encounters held the whole objective; its text becomes a note
+		const legacyObjective = encounter.objective as unknown as EncounterObjective | null | undefined;
+		if (legacyObjective && ('successCondition' in legacyObjective)) {
 			encounter.notes.push({
 				id: Utils.guid(),
-				name: encounter.objective.name,
-				description: `
-${encounter.objective.description}
-
-### Difficulty Modifier
-
-${encounter.objective.difficultyModifier}
-
-### Success Condition
-
-${encounter.objective.successCondition}
-
-### Failure Condition
-
-${encounter.objective.failureCondition}
-
-### Victories
-
-${encounter.objective.victories}`
+				name: legacyObjective.name,
+				description: EncounterObjectiveLogic.getNoteText(legacyObjective)
 			});
 			encounter.objective = null;
 		}
-		/* eslint-enable @typescript-eslint/no-deprecated */
+
+		if (encounter.objective === undefined) {
+			encounter.objective = null;
+		}
+
+		if (encounter.objective) {
+			if (encounter.objective.targetSlotIDs === undefined) {
+				encounter.objective.targetSlotIDs = [];
+			}
+			if (encounter.objective.duration === undefined) {
+				encounter.objective.duration = 3;
+			}
+			if (encounter.objective.flags === undefined) {
+				encounter.objective.flags = [];
+			}
+		}
 
 		if (encounter.round === undefined) {
 			encounter.round = 1;
@@ -670,6 +676,11 @@ ${encounter.objective.victories}`
 			monster.retainer.level = monster.level;
 		}
 
+		// 'With Captain' used to be free text
+		if ((monster.withCaptain === undefined) || (typeof monster.withCaptain === 'string')) {
+			monster.withCaptain = CaptainLogic.parse((monster.withCaptain as unknown as string) || '');
+		}
+
 		if (typeof monster.speed.modes === 'string') {
 			monster.speed.modes = monster.speed.modes ? [ monster.speed.modes ] : [];
 		}
@@ -764,16 +775,8 @@ ${encounter.objective.victories}`
 	};
 
 	static updateOptions = (options: Options) => {
-		if (options.cookieConsent === undefined) {
-			options.cookieConsent = false;
-		}
-
 		if (options.showDataSource === undefined) {
 			options.showDataSource = false;
-		}
-
-		if (options.showTips === undefined) {
-			options.showTips = true;
 		}
 
 		if (options.show3DDice === undefined) {
@@ -784,16 +787,38 @@ ${encounter.objective.victories}`
 			options.xpPerLevel = 16;
 		}
 
-		if (options.singlePage === undefined) {
-			options.singlePage = false;
+		// The 'single page' and 'compact' views of the hero sheet have been removed; skills are now always shown by list
+		const removed = options as unknown as Record<string, unknown>;
+		delete removed.singlePage;
+		delete removed.compactView;
+		delete removed.showSkillsInGroups;
+
+		if (options.signatureDisplay === undefined) {
+			options.signatureDisplay = 'gold edge';
 		}
 
-		if (options.showSources === undefined) {
-			options.showSources = false;
+		if (options.diceStyle === undefined) {
+			options.diceStyle = 'plastic';
+		}
+		// Iridescent dice had another name for a while
+		if ((options.diceStyle as string) === 'oil') {
+			options.diceStyle = 'iridescent';
 		}
 
-		if (options.compactView === undefined) {
-			options.compactView = false;
+		if (options.diceColor === undefined) {
+			options.diceColor = '#1c1c1e';
+		}
+
+		if (options.diceMarkingsColor === undefined) {
+			options.diceMarkingsColor = null;
+		}
+
+		if (options.diceSound === undefined) {
+			options.diceSound = false;
+		}
+
+		if (options.motion === undefined) {
+			options.motion = 'full';
 		}
 
 		if (options.abilityWidth === undefined) {
@@ -876,16 +901,32 @@ ${encounter.objective.victories}`
 			options.showDefeatedCombatants = false;
 		}
 
-		if (options.gridSize === undefined) {
-			options.gridSize = 50;
+		if (options.mapDistance === undefined) {
+			options.mapDistance = 'none';
 		}
 
-		if (options.playerGridSize === undefined) {
-			options.playerGridSize = 50;
+		if (options.mapGridHints === undefined) {
+			options.mapGridHints = false;
 		}
 
 		if (options.shownStandardAbilities === undefined) {
 			options.shownStandardAbilities = [];
+		}
+
+		if (options.showLibrarySidebar === undefined) {
+			options.showLibrarySidebar = true;
+		}
+
+		if (options.showOfficialSourcebooksToolbar === undefined) {
+			options.showOfficialSourcebooksToolbar = false;
+		}
+
+		if (options.showThirdPartySourcebooksToolbar === undefined) {
+			options.showThirdPartySourcebooksToolbar = false;
+		}
+
+		if (options.showHomebrewSourcebooksToolbar === undefined) {
+			options.showHomebrewSourcebooksToolbar = false;
 		}
 
 		if (options.showClipboardOptions === undefined) {
@@ -921,6 +962,24 @@ ${encounter.objective.victories}`
 		}
 
 		session.tacticalMaps.forEach(UpdateLogic.updateTacticalMap);
+
+		if (session.regionMaps === undefined) {
+			session.regionMaps = [];
+		}
+
+		session.regionMaps.forEach(UpdateLogic.updateRegionMap);
+
+		if (session.table === undefined) {
+			session.table = [];
+		}
+
+		if (session.heroTokens === undefined) {
+			session.heroTokens = 0;
+		}
+
+		if (session.campaigns === undefined) {
+			session.campaigns = [];
+		}
 	};
 
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -983,6 +1042,9 @@ ${encounter.objective.victories}`
 		if (sourcebook.projects === undefined) {
 			sourcebook.projects = [];
 		}
+		if (sourcebook.regionMaps === undefined) {
+			sourcebook.regionMaps = [];
+		}
 		if (sourcebook.subclasses === undefined) {
 			sourcebook.subclasses = [];
 		}
@@ -1018,6 +1080,7 @@ ${encounter.objective.victories}`
 		sourcebook.montages.forEach(UpdateLogic.updateMontage);
 		sourcebook.negotiations.forEach(UpdateLogic.updateNegotiation);
 		sourcebook.perks.forEach(UpdateLogic.updatePerk);
+		sourcebook.regionMaps.forEach(UpdateLogic.updateRegionMap);
 		sourcebook.subclasses.forEach(UpdateLogic.updateSubclass);
 		sourcebook.tacticalMaps.forEach(UpdateLogic.updateTacticalMap);
 		sourcebook.terrain.forEach(UpdateLogic.updateTerrain);
@@ -1042,6 +1105,7 @@ ${encounter.objective.victories}`
 		sourcebook.negotiations = Collections.distinct(sourcebook.negotiations, a => a.id);
 		sourcebook.perks = Collections.distinct(sourcebook.perks, a => a.id);
 		sourcebook.projects = Collections.distinct(sourcebook.projects, a => a.id);
+		sourcebook.regionMaps = Collections.distinct(sourcebook.regionMaps, a => a.id);
 		sourcebook.subclasses = Collections.distinct(sourcebook.subclasses, a => a.id);
 		sourcebook.tacticalMaps = Collections.distinct(sourcebook.tacticalMaps, a => a.id);
 		sourcebook.terrain = Collections.distinct(sourcebook.terrain, a => a.id);
@@ -1063,6 +1127,22 @@ ${encounter.objective.victories}`
 		subclass.abilities.forEach(UpdateLogic.updateAbility);
 	};
 
+	static updateRegionMap = (map: RegionMap) => {
+		if (map.imageData === undefined) {
+			map.imageData = '';
+		}
+
+		if (map.pins === undefined) {
+			map.pins = [];
+		}
+
+		map.pins.forEach(pin => {
+			if (pin.links === undefined) {
+				pin.links = [];
+			}
+		});
+	};
+
 	static updateTacticalMap = (map: TacticalMap) => {
 		if (map.items === undefined) {
 			map.items = [];
@@ -1074,6 +1154,17 @@ ${encounter.objective.victories}`
 				if (tile.content === undefined) {
 					tile.content = { type: 'color', color: 'C8C8C8FF' };
 				}
+			});
+
+		map.items
+			.filter(item => item.type === 'wall')
+			.forEach(wall => {
+				// Walls used to say whether they could be opened; now that follows from their texture
+				const old = wall as MapWall & { isOpenable?: boolean };
+				if (wall.texture === undefined) {
+					wall.texture = old.isOpenable ? 'door' : 'masonry';
+				}
+				delete old.isOpenable;
 			});
 	};
 

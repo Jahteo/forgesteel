@@ -1,17 +1,20 @@
-import { Button, Segmented, Space } from 'antd';
+import { Button, Segmented } from 'antd';
 import { Ability } from '@/models/ability';
 import { AbilityDistanceType } from '@/enums/ability-distance-type';
 import { AbilityKeyword } from '@/enums/ability-keyword';
 import { AbilityLogic } from '@/logic/ability-logic';
 import { BarChartOutlined } from '@ant-design/icons';
+import { ButtonGroup } from '@/components/controls/button-group/button-group';
 import { Collections } from '@/utils/collections';
 import { CreatureLogic } from '@/logic/creature-logic';
+import { DamageType } from '@/enums/damage-type';
 import { Field } from '@/components/controls/field/field';
 import { Hero } from '@/models/hero';
 import { HeroLogic } from '@/logic/hero-logic';
 import { Markdown } from '@/components/controls/markdown/markdown';
 import { Monster } from '@/models/monster';
 import { PowerRoll } from '@/models/power-roll';
+import { useChangeCount } from '@/hooks/use-change-count';
 import { useState } from 'react';
 
 import './power-roll-panel.scss';
@@ -23,23 +26,38 @@ interface Props {
 	test?: boolean;
 	autoCalc?: boolean;
 	highlightTier?: number;
+	// Whether the rolled tier came from a critical hit
+	highlightCritical?: boolean;
 	odds?: number[];
+	// Give this to have the header roll the dice: where the bonus has been worked out, the button is in place of the characteristics it came from
+	onRoll?: () => void;
+	// Surges spent on the roll: the damage they add, and how much they raise its potencies by (shown in the tiers where they've been worked out)
+	surges?: { damage: number, potency: number };
 }
 
 export const PowerRollPanel = (props: Props) => {
+	// Whether the lit row has changed since the card was shown: a row that's lit from the start doesn't arrive
+	const lit = useChangeCount(`${props.highlightTier ?? ''} ${props.highlightCritical ? 'critical' : ''}`);
 	const [ distance, setDistance ] = useState<AbilityDistanceType | undefined>(props.ability && props.ability.distance.length > 1 ? props.ability.distance[0].type : undefined);
 	const [ showOdds, setShowOdds ] = useState<boolean>(false);
 
-	const getHeader = () => {
+	// The roll on the left of the header, and the characteristic it uses on the right
+	const getHeader = (): { roll: string, characteristic: string, worked?: boolean } => {
 		if (props.test) {
 			if (props.powerRoll.characteristic.length === 0) {
-				return 'Test';
+				return { roll: 'Test', characteristic: '' };
 			}
 			if (props.powerRoll.characteristic.length === 5) {
-				return 'Highest Characteristic Test';
+				return { roll: 'Highest Characteristic Test', characteristic: '' };
 			}
-			return `${props.powerRoll.characteristic.join(' or ')} Test`;
+			return { roll: `${props.powerRoll.characteristic.join(' or ')} Test`, characteristic: '' };
 		}
+
+		let rollCharacteristics = props.powerRoll.characteristic;
+		if (props.ability) {
+			rollCharacteristics = AbilityLogic.getPowerRollCharacteristics(props.ability, props.creature);
+		}
+		const characteristic = rollCharacteristics.length === 5 ? 'Highest Characteristic' : rollCharacteristics.join(' or ');
 
 		if ((CreatureLogic.isHero(props.creature) || (CreatureLogic.isMonster(props.creature) && props.creature.retainer)) && props.autoCalc) {
 			let bonus;
@@ -50,26 +68,15 @@ export const PowerRollPanel = (props: Props) => {
 				bonus = Collections.max(values, v => v) || 0;
 			}
 			const sign = bonus >= 0 ? '+' : '';
-			return `2d10 ${sign} ${bonus}`;
-		}
-
-		let rollCharacteristics = props.powerRoll.characteristic;
-		if (props.ability) {
-			rollCharacteristics = AbilityLogic.getPowerRollCharacteristics(props.ability, props.creature);
+			return { roll: `2d10 ${sign} ${bonus}`, characteristic: characteristic, worked: true };
 		}
 
 		if (rollCharacteristics.length > 0) {
-			if (rollCharacteristics.length === 0) {
-				return 'Power Roll';
-			}
-			if (rollCharacteristics.length === 5) {
-				return 'Power Roll + Highest Characteristic';
-			}
-			return `Power Roll + ${rollCharacteristics.join(' or ')}`;
+			return { roll: 'Power Roll', characteristic: characteristic };
 		}
 
 		const sign = props.powerRoll.bonus >= 0 ? '+' : '';
-		return `Power Roll ${sign} ${props.powerRoll.bonus}`;
+		return { roll: `Power Roll ${sign} ${props.powerRoll.bonus}`, characteristic: '' };
 	};
 
 	const getFooter = () => {
@@ -121,7 +128,9 @@ export const PowerRollPanel = (props: Props) => {
 				HeroLogic
 					.getFeatureDamageBonuses(props.creature, props.ability, distance)
 					.forEach((bonus, n) => {
-						const value = `${bonus.value} ${bonus.type}`;
+						const sign = bonus.value >= 0 ? '+' : '';
+						const type = (bonus.type && (bonus.type !== DamageType.Damage)) ? `${bonus.type.toLowerCase()} ` : '';
+						const value = `${sign}${bonus.value} ${type}damage`;
 						sections.push(<Field key={`feature-${n}`} label={bonus.feature} value={value} />);
 					});
 			}
@@ -160,53 +169,87 @@ export const PowerRollPanel = (props: Props) => {
 		return null;
 	};
 
+	// The rolled tier's row is lit; tier 3 more brightly, and in gold if it was a critical hit
+	const getRowClass = (tier: number) => {
+		if (props.highlightTier !== tier) {
+			return 'power-roll-row';
+		}
+
+		return `power-roll-row highlight-row${lit > 0 ? ' lit' : ''}${tier === 3 ? ' top' : ''}${props.highlightCritical ? ' critical' : ''}`;
+	};
+
 	const getTier = (tier: number, value: string) => {
 		if (props.autoCalc && props.ability) {
-			return AbilityLogic.getTierEffectCreature(value, tier, props.ability, distance, props.creature);
+			const effect = AbilityLogic.getTierEffectCreature(value, tier, props.ability, distance, props.creature);
+			return props.surges ? AbilityLogic.addSurges(effect, props.surges.damage, props.surges.potency) : effect;
 		}
 
 		return value;
 	};
 
+	const header = getHeader();
 	const footer = getFooter();
 
 	return (
 		<div className='power-roll-panel'>
 			<div className='power-roll-row power-roll-header'>
-				{getHeader()}
-				<Space onClick={e => e.stopPropagation()}>
-					{
-						props.autoCalc && props.ability && (props.ability.distance.length > 1) ?
-							<Segmented
-								options={props.ability.distance.map(d => d.type)}
-								value={distance}
-								onChange={setDistance}
-							/>
-							: null
-					}
-					{
-						props.odds ?
-							<Button
-								type='text'
-								title='Odds'
-								icon={<BarChartOutlined style={showOdds ? { color: 'var(--fs-accent)' } : undefined} />}
-								onClick={() => setShowOdds(!showOdds)}
-							/>
-							: null
-					}
-				</Space>
+				<div className='power-roll-title'>{header.roll}</div>
+				{header.characteristic && !(props.onRoll && header.worked) ? <div className='power-roll-characteristic'>{header.characteristic}</div> : null}
+				<div className='power-roll-buttons' onClick={e => e.stopPropagation()} hidden={!props.onRoll && !props.odds && !(props.autoCalc && props.ability && (props.ability.distance.length > 1))}>
+					<ButtonGroup
+						buttons={[
+							props.onRoll ?
+								{
+									type: 'control',
+									control: (
+										<Button
+											key='roll'
+											className='power-roll-button'
+											type='text'
+											title={header.worked && header.characteristic ? `Roll ${header.roll} (${header.characteristic})` : 'Roll 2d10'}
+											onClick={() => props.onRoll?.()}
+										>
+											Roll
+										</Button>
+									)
+								}
+								: null,
+							props.autoCalc && props.ability && (props.ability.distance.length > 1) ?
+								{
+									type: 'control',
+									control: (
+										<Segmented
+											key='distance'
+											options={props.ability.distance.map(d => d.type)}
+											value={distance}
+											onChange={setDistance}
+										/>
+									)
+								}
+								: null,
+							props.odds ?
+								{
+									type: 'button',
+									tooltip: 'Odds',
+									icon: <BarChartOutlined style={showOdds ? { color: 'var(--fs-accent)' } : undefined} />,
+									onClick: () => setShowOdds(!showOdds)
+								}
+								: null
+						]}
+					/>
+				</div>
 			</div>
-			<div className={props.highlightTier === 1 ? 'power-roll-row highlight-row' : 'power-roll-row'}>
+			<div className={getRowClass(1)}>
 				<div className='tier'>!</div>
 				<div className='effect'><Markdown text={getTier(1, props.powerRoll.tier1)} /></div>
 				{showOdds && props.odds ? <div className='odds'>{props.odds.filter(n => n === 1).length}%</div> : null}
 			</div>
-			<div className={props.highlightTier === 2 ? 'power-roll-row highlight-row' : 'power-roll-row'}>
+			<div className={getRowClass(2)}>
 				<div className='tier'>@</div>
 				<div className='effect'><Markdown text={getTier(2, props.powerRoll.tier2)} /></div>
 				{showOdds && props.odds ? <div className='odds'>{props.odds.filter(n => n === 2).length}%</div> : null}
 			</div>
-			<div className={props.highlightTier === 3 ? 'power-roll-row highlight-row' : 'power-roll-row'}>
+			<div className={getRowClass(3)}>
 				<div className='tier'>#</div>
 				<div className='effect'><Markdown text={getTier(3, props.powerRoll.tier3)} /></div>
 				{showOdds && props.odds ? <div className='odds'>{props.odds.filter(n => n === 3).length}%</div> : null}

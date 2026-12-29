@@ -13,7 +13,6 @@ export interface HeroState {
 	surges: number;
 	victories: number;
 	xp: number;
-	heroTokens: number;
 	renown: number;
 	wealth: number;
 	projectPoints: number;
@@ -26,5 +25,9 @@ export interface HeroState {
 	inventoryText: string;
 	hidden: boolean;
 	encounterState: 'ready' | 'current' | 'finished';
+	// Squares moved on the map since the start of the hero's last turn (missing, for older data, is none)
+	squaresMoved?: number;
+	// Whether the hero has taken their triggered action this round (missing, for older data, is not)
+	reactionUsed?: boolean;
 	defeated: boolean;
 }

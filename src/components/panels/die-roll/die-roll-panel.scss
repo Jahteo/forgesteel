@@ -21,27 +21,33 @@
 		justify-content: space-evenly;
 		gap: 10px;
 
+		// A die's figure, as a button that rerolls it
+		.die-reroll {
+			flex: 1 1 0;
+			border: 1px solid transparent;
+			border-radius: 5px;
+			background: none;
+			padding: 0;
+			font: inherit;
+			color: inherit;
+			cursor: pointer;
+
+			&:hover,
+			&:focus-visible {
+				border-color: var(--fs-accent);
+				background: var(--fs-accent-wash);
+			}
+		}
+
 		.ant-statistic {
 			flex: 1 1 0;
 			padding: 5px 0;
 
 			&.total {
 				font-weight: 600;
-				border: 2px solid rgb(120, 120, 120);
+				border: 2px solid var(--fs-text-muted);
 				border-radius: 10px;
-				background-color: rgba(0, 0, 0, 0.1);
-			}
-		}
-	}
-}
-
-html[data-theme="dark"] {
-	.die-roll-panel {
-		.result-row {
-			.ant-statistic {
-				&.total {
-					background-color: rgba(255, 255, 255, 0.1);
-				}
+				background-color: var(--fs-pressed-fill);
 			}
 		}
 	}

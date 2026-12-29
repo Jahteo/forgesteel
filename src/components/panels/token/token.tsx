@@ -1,5 +1,5 @@
+import { CSSProperties, ReactNode } from 'react';
 import { Hero, HeroOverview } from '@/models/hero';
-import { CSSProperties } from 'react';
 import { Format } from '@/utils/format';
 import { HeroLogic } from '@/logic/hero-logic';
 import { Monster } from '@/models/monster';
@@ -51,9 +51,9 @@ export const Token = (props: Props) => {
 			>
 				{
 					props.picture ?
-						<img className='portrait' src={props.picture} title={props.name} />
+						<img className='portrait' src={props.picture} title={props.name} draggable={false} />
 						:
-						Format.getMonogram(props.name)
+						<span className='monogram'>{Format.getMonogram(props.name)}</span>
 				}
 			</div>
 		</div>
@@ -81,7 +81,8 @@ export const HeroToken = (props: HeroTokenProps) => {
 };
 
 interface PregenTokenProps {
-	pregen: Pregen;
+	// Only its name is used, so anything with a name will do
+	pregen: Pick<Pregen, 'name'>;
 	size?: number;
 	onClick?: () => void;
 }
@@ -135,7 +136,8 @@ export const HeroInfo = (props: HeroInfoProps) => {
 };
 
 interface PregenInfoProps {
-	pregen: Pregen;
+	// Only its name and description are used, so anything with those will do (such as a hero a player can claim)
+	pregen: Pick<Pregen, 'name' | 'description'>;
 	style?: CSSProperties;
 }
 
@@ -175,6 +177,8 @@ export const MonsterToken = (props: MonsterTokenProps) => {
 interface MonsterInfoProps {
 	monster: Monster;
 	style?: CSSProperties;
+	// What to show under the name, if not the usual description
+	description?: ReactNode;
 }
 
 export const MonsterInfo = (props: MonsterInfoProps) => {
@@ -183,7 +187,7 @@ export const MonsterInfo = (props: MonsterInfoProps) => {
 			<MonsterToken monster={props.monster} size={30} />
 			<div className='combatant-button-details'>
 				<div className='combatant-name'>{props.monster.name}</div>
-				<div className='combatant-info'>{MonsterLogic.getMonsterDescription(props.monster)}</div>
+				<div className='combatant-info'>{props.description ?? MonsterLogic.getMonsterDescription(props.monster)}</div>
 			</div>
 		</div>
 	);

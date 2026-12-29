@@ -1,5 +1,6 @@
 import { AbilityDistanceType } from '@/enums/ability-distance-type';
 import { AbilityKeyword } from '@/enums/ability-keyword';
+import { CaptainBonusType } from '@/enums/captain-bonus-type';
 import { Characteristic } from '@/enums/characteristic';
 import { DamageModifierType } from '@/enums/damage-modifier-type';
 import { DamageType } from '@/enums/damage-type';
@@ -155,13 +156,12 @@ A number of lesser demons have been identified across categories 1 to 3:
 			name: 'Abyssal Rift',
 			cost: 7,
 			icon: StatBlockIcon.Area,
-			sections: [ 'Two size 2 rifts to the Abyssal Wasteland appear at locations of your choice. Any demon can use an abyssal rift as a portal to another abyssal rift in the encounter, moving into any space in one rift and appearing immediately in any unoccupied space in the other rift. A non-demon who enters a rift for the first time in a round or starts their turn there takes corruption damage equal to the level of the highest-level demon on the encounter map. An abyssal rift is an immovable object that has 25 Stamina, damage immunity 2, and holy weakness 5. The rift closes when there are no demons remaining on the encounter map. Additionally, a creature who has the Magic or Psionics skill can make a **Reason test** or **Intuition test** as a maneuver while adjacent to a rift to destabilize and close it.',
-				FactoryLogic.createPowerRoll({
-					characteristic: [ Characteristic.Reason, Characteristic.Intuition ],
-					tier1: 'The rift remains open and regains 5 Stamina.',
-					tier2: 'The rift remains open.',
-					tier3: 'The rift closes.'
-				}) ]
+			sections: [ 'Two size 2 rifts to the Abyssal Wasteland appear at locations of your choice. Any demon can use an abyssal rift as a portal to another abyssal rift in the encounter, moving into any space in one rift and appearing immediately in any unoccupied space in the other rift. A non-demon who enters a rift for the first time in a round or starts their turn there takes corruption damage equal to the level of the highest-level demon on the encounter map. An abyssal rift is an immovable object that has 25 Stamina, damage immunity 2, and holy weakness 5. The rift closes when there are no demons remaining on the encounter map. Additionally, a creature who has the Magic or Psionics skill can make a **Reason test** or **Intuition test** as a maneuver while adjacent to a rift to destabilize and close it.', FactoryLogic.createPowerRoll({
+				characteristic: [ Characteristic.Reason, Characteristic.Intuition ],
+				tier1: 'The rift remains open and regains 5 Stamina.',
+				tier2: 'The rift remains open.',
+				tier3: 'The rift closes.'
+			}) ]
 		}),
 		FactoryLogic.feature.createMalice({
 			id: 'demon-2nd-malice-2',
@@ -214,7 +214,7 @@ A number of lesser demons have been identified across categories 1 to 3:
 			stamina: 5,
 			stability: 0,
 			freeStrikeDamage: 2,
-			withCaptain: '+2 bonus to melee distance',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.MeleeDistance, 2),
 			characteristics: FactoryLogic.createCharacteristics(2, 0, -1, -1, -1),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -260,7 +260,7 @@ A number of lesser demons have been identified across categories 1 to 3:
 			stamina: 4,
 			stability: 0,
 			freeStrikeDamage: 1,
-			withCaptain: '+2 bonus to speed',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.Speed, 2),
 			characteristics: FactoryLogic.createCharacteristics(0, 2, -1, -1, -1),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -305,7 +305,7 @@ A number of lesser demons have been identified across categories 1 to 3:
 			stamina: 3,
 			stability: 0,
 			freeStrikeDamage: 2,
-			withCaptain: '+2 bonus to speed',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.Speed, 2),
 			characteristics: FactoryLogic.createCharacteristics(-2, 2, -2, -2, -2),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -803,7 +803,7 @@ A number of lesser demons have been identified across categories 1 to 3:
 			stamina: 9,
 			stability: 1,
 			freeStrikeDamage: 3,
-			withCaptain: '+2 damage bonus to strikes',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.StrikeDamage, 2),
 			characteristics: FactoryLogic.createCharacteristics(3, 2, -1, -1, -1),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -849,7 +849,7 @@ A number of lesser demons have been identified across categories 1 to 3:
 			stamina: 8,
 			stability: 0,
 			freeStrikeDamage: 2,
-			withCaptain: '+2 bonus to speed',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.Speed, 2),
 			characteristics: FactoryLogic.createCharacteristics(-1, 3, 1, 0, -1),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -899,7 +899,7 @@ A number of lesser demons have been identified across categories 1 to 3:
 			stamina: 7,
 			stability: 0,
 			freeStrikeDamage: 3,
-			withCaptain: '+2 damage bonus to strikes',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.StrikeDamage, 2),
 			characteristics: FactoryLogic.createCharacteristics(1, 3, 1, 2, 1),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -1419,7 +1419,7 @@ A number of lesser demons have been identified across categories 1 to 3:
 			stamina: 12,
 			stability: 0,
 			freeStrikeDamage: 3,
-			withCaptain: 'Gain an edge on strikes',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.Edge),
 			characteristics: FactoryLogic.createCharacteristics(2, 4, 1, 0, -1),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -1464,7 +1464,7 @@ A number of lesser demons have been identified across categories 1 to 3:
 			stamina: 13,
 			stability: 2,
 			freeStrikeDamage: 4,
-			withCaptain: 'Gain an edge on strikes',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.Edge),
 			characteristics: FactoryLogic.createCharacteristics(4, 2, -1, -1, -1),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -1509,7 +1509,7 @@ A number of lesser demons have been identified across categories 1 to 3:
 			stamina: 10,
 			stability: 0,
 			freeStrikeDamage: 4,
-			withCaptain: 'Gain an edge on strikes',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.Edge),
 			characteristics: FactoryLogic.createCharacteristics(0, -1, 4, 4, 0),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -2011,7 +2011,7 @@ The Find a Cure downtime project in *Draw Steel: Heroes* can be used to find a c
 			stamina: 14,
 			stability: 0,
 			freeStrikeDamage: 5,
-			withCaptain: '+4 bonus to speed',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.Speed, 4),
 			characteristics: FactoryLogic.createCharacteristics(1, 3, 1, 5, 1),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -2052,7 +2052,7 @@ The Find a Cure downtime project in *Draw Steel: Heroes* can be used to find a c
 			stamina: 15,
 			stability: 0,
 			freeStrikeDamage: 4,
-			withCaptain: '+4 damage bonus to strikes',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.StrikeDamage, 4),
 			characteristics: FactoryLogic.createCharacteristics(2, 5, 0, 3, -1),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -2103,7 +2103,7 @@ The Find a Cure downtime project in *Draw Steel: Heroes* can be used to find a c
 			stamina: 17,
 			stability: 3,
 			freeStrikeDamage: 5,
-			withCaptain: 'Have a double edge on strikes',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.DoubleEdge),
 			characteristics: FactoryLogic.createCharacteristics(5, 5, -1, -1, -1),
 			features: [
 				FactoryLogic.feature.createAbility({

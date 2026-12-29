@@ -6,6 +6,7 @@ import { AbilityKeyword } from '@/enums/ability-keyword';
 import { AbilityLogic } from '@/logic/ability-logic';
 import { Characteristic } from '@/enums/characteristic';
 import { CreatureLogic } from '@/logic/creature-logic';
+import { DamageType } from '@/enums/damage-type';
 import { FactoryLogic } from '@/logic/factory-logic';
 import { Hero } from '@/models/hero';
 import { HeroLogic } from '@/logic/hero-logic';
@@ -309,6 +310,21 @@ describe('getTierEffect', () => {
 		expect(AbilityLogic.getTierEffect('3 acid damage, 3 lightning damage', 1, ability, undefined, hero)).toBe('5 acid damage, 3 lightning damage');
 	});
 
+	it('should list a typed feature damage bonus separately from untyped damage', () => {
+		HeroLogic.getFeatureDamageBonuses = vi.fn().mockReturnValue([ { feature: 'Displacer', value: 1, type: DamageType.Psychic } ]);
+		expect(AbilityLogic.getTierEffect('5 damage', 1, ability, undefined, hero)).toBe('5 damage, 1 psychic damage');
+	});
+
+	it('should add a typed feature damage bonus to damage of the same type', () => {
+		HeroLogic.getFeatureDamageBonuses = vi.fn().mockReturnValue([ { feature: 'Displacer', value: 1, type: DamageType.Psychic } ]);
+		expect(AbilityLogic.getTierEffect('5 psychic damage', 1, ability, undefined, hero)).toBe('6 psychic damage');
+	});
+
+	it('should add an untyped feature damage bonus to the primary damage', () => {
+		HeroLogic.getFeatureDamageBonuses = vi.fn().mockReturnValue([ { feature: 'Weapon', value: 1, type: DamageType.Damage } ]);
+		expect(AbilityLogic.getTierEffect('5 fire damage', 1, ability, undefined, hero)).toBe('6 fire damage');
+	});
+
 	it('should combine a later damage section into the damage amount with the same type', () => {
 		expect(AbilityLogic.getTierEffect('3 acid damage, 3 lightning damage; +2 lightning damage', 1, ability, undefined, hero)).toBe('3 acid damage, 5 lightning damage');
 	});
@@ -496,5 +512,38 @@ describe('getPowerRollBonusValue', () => {
 
 		const ability = createAbility({ characteristic: Characteristic.Reason, bonus: 5, tier1: '5 corruption damage' });
 		expect(AbilityLogic.getPowerRollBonusValue(ability, monster)).toBe(3);
+	});
+});
+
+describe('usesPotency', () => {
+	const roll = (tier: string) => FactoryLogic.createPowerRoll({ characteristic: [ Characteristic.Might ], tier1: tier, tier2: tier, tier3: tier });
+
+	test('finds a potency however it is written', () => {
+		expect(AbilityLogic.usesPotency(roll('4 + M damage; M < [weak], bleeding (save ends)'))).toBe(true);
+		expect(AbilityLogic.usesPotency(roll('4 damage; A < weak, slowed (save ends)'))).toBe(true);
+		expect(AbilityLogic.usesPotency(roll('4 + M damage; push 1'))).toBe(false);
+	});
+});
+
+describe('addSurges', () => {
+	test('extra damage is added to the first damage dealt', () => {
+		expect(AbilityLogic.addSurges('5 damage; push 1', 4, 0)).toBe('9 damage; push 1');
+		expect(AbilityLogic.addSurges('5 fire damage; 2 damage to each other enemy', 2, 0)).toBe('7 fire damage; 2 damage to each other enemy');
+		expect(AbilityLogic.addSurges('1d6 + 3 damage', 2, 0)).toBe('1d6 + 5 damage');
+		expect(AbilityLogic.addSurges('Push 3', 2, 0)).toBe('Push 3');
+		expect(AbilityLogic.addSurges('8 fire or lightning damage; `M < 1` prone', 4, 0)).toBe('12 fire or lightning damage; `M < 1` prone');
+		expect(AbilityLogic.addSurges('8 cold or sonic damage; slide 1; 3 damage to others', 4, 0)).toBe('12 cold or sonic damage; slide 1; 3 damage to others');
+		expect(AbilityLogic.addSurges('1d6 damage', 4, 0)).toBe('1d6 + 4 damage');
+		expect(AbilityLogic.addSurges('10 cold, fire, lightning, or sonic damage', 4, 0)).toBe('14 cold, fire, lightning, or sonic damage');
+		// Not what whoever uses it takes themself, and not a number that isn't damage
+		expect(AbilityLogic.addSurges('You take 3 damage and deal 9 damage', 4, 0)).toBe('You take 3 damage and deal 13 damage');
+		expect(AbilityLogic.addSurges('Slide 2 squares; the target takes damage', 4, 0)).toBe('Slide 2 squares; the target takes damage');
+		expect(AbilityLogic.addSurges('Slide 2; 1d6 damage', 4, 0)).toBe('Slide 2; 1d6 + 4 damage');
+	});
+
+	test('potencies are raised', () => {
+		expect(AbilityLogic.addSurges('6 damage; `M < 1` bleeding (save ends)', 0, 1)).toBe('6 damage; `M < 2` bleeding (save ends)');
+		expect(AbilityLogic.addSurges('`A < -1` slowed', 0, 1)).toBe('`A < 0` slowed');
+		expect(AbilityLogic.addSurges('6 damage', 0, 0)).toBe('6 damage');
 	});
 });

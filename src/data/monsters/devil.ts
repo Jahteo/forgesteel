@@ -1,5 +1,6 @@
 import { AbilityDistanceType } from '@/enums/ability-distance-type';
 import { AbilityKeyword } from '@/enums/ability-keyword';
+import { CaptainBonusType } from '@/enums/captain-bonus-type';
 import { Characteristic } from '@/enums/characteristic';
 import { DamageModifierType } from '@/enums/damage-modifier-type';
 import { DamageType } from '@/enums/damage-type';
@@ -51,7 +52,7 @@ When an NPC devil is ready to make an offer, divide their interest by 2 to get t
 		{
 			id: 'devil-info-6',
 			name: 'Devil Languages',
-			description: 'Most devils speak Anjal and Caelian, among other languages. The more powerful a devil, the more languages they learn in order to more easily make ironclad contracts with a wide variety of people and cultures. Outside of rare circumstances, devils are always willing to negotiate, ever desiring to twist a situation in their favor.'
+			description: 'Most devils speak Anjali and Caelian, among other languages. The more powerful a devil, the more languages they learn in order to more easily make ironclad contracts with a wide variety of people and cultures. Outside of rare circumstances, devils are always willing to negotiate, ever desiring to twist a situation in their favor.'
 		},
 		{
 			id: 'devil-info-7',
@@ -71,7 +72,7 @@ The following are samples of the wonders that a devil can offer—to only the mo
 	malice: [
 		FactoryLogic.feature.createMalice({
 			id: 'devil-malice-1',
-			name: 'Bureucratic Tape',
+			name: 'Bureaucratic Tape',
 			cost: 3,
 			icon: StatBlockIcon.Self,
 			sections: [
@@ -110,7 +111,7 @@ The following are samples of the wonders that a devil can offer—to only the mo
 			stamina: 10,
 			stability: 0,
 			freeStrikeDamage: 3,
-			withCaptain: '+2 damage bonus to strikes',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.StrikeDamage, 2),
 			characteristics: FactoryLogic.createCharacteristics(3, 0, 1, 1, 2),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -156,7 +157,7 @@ The following are samples of the wonders that a devil can offer—to only the mo
 			stamina: 8,
 			stability: 0,
 			freeStrikeDamage: 3,
-			withCaptain: '+5 bonus to ranged distance',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.RangedDistance, 5),
 			characteristics: FactoryLogic.createCharacteristics(0, 1, 3, 1, 2),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -202,7 +203,7 @@ The following are samples of the wonders that a devil can offer—to only the mo
 			stamina: 9,
 			stability: 0,
 			freeStrikeDamage: 3,
-			withCaptain: '+3 bonus to speed',
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.Speed, 3),
 			characteristics: FactoryLogic.createCharacteristics(0, 3, 1, 1, 2),
 			features: [
 				FactoryLogic.feature.createAbility({
@@ -777,7 +778,7 @@ The following are samples of the wonders that a devil can offer—to only the mo
 				FactoryLogic.feature.createAbility({
 					ability: FactoryLogic.createAbility({
 						id: 'devil-8-feature-9',
-						name: 'Deceptive Strategem',
+						name: 'Deceptive Stratagem',
 						type: FactoryLogic.type.createVillainAction(3),
 						keywords: [ AbilityKeyword.Magic, AbilityKeyword.Ranged ],
 						distance: [ FactoryLogic.distance.createRanged(12) ],

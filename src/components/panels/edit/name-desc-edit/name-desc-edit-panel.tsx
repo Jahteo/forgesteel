@@ -6,17 +6,25 @@ import { Space } from 'antd';
 import { TextInput } from '@/components/controls/text-input/text-input';
 import { Utils } from '@/utils/utils';
 import { useState } from 'react';
+import { useUndoStepped } from '@/hooks/use-undo-history';
 
 import './name-desc-edit-panel.scss';
 
 interface Props {
 	element: Element;
 	showNameGenerator?: boolean;
+	// Puts the cursor in the name as soon as the panel appears
+	autoFocusName?: boolean;
 	onChange: (name: string, desc: string) => void;
 }
 
 export const NameDescEditPanel = (props: Props) => {
 	const [ element, setElement ] = useState(Utils.copy(props.element));
+	// After an undo or redo, the name and description are the ones it's given
+	const stepped = useUndoStepped();
+	if (stepped) {
+		setElement(Utils.copy(props.element));
+	}
 
 	const setName = (value: string) => {
 		const copy = Utils.copy(element);
@@ -40,6 +48,7 @@ export const NameDescEditPanel = (props: Props) => {
 					status={element.name === '' ? 'warning' : ''}
 					placeholder='Name'
 					allowClear={true}
+					autoFocus={props.autoFocusName}
 					value={element.name}
 					onChange={setName}
 				/>

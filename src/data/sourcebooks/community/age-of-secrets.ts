@@ -1,6 +1,7 @@
 import { EnvironmentData, OrganizationData, UpbringingData } from '@/data/culture-data';
 import { AbilityDistanceType } from '@/enums/ability-distance-type';
 import { AbilityKeyword } from '@/enums/ability-keyword';
+import { CaptainBonusType } from '@/enums/captain-bonus-type';
 import { Characteristic } from '@/enums/characteristic';
 import { ConditionType } from '@/enums/condition-type';
 import { CultureType } from '@/enums/culture-type';
@@ -2223,7 +2224,8 @@ const beastfolk: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(7),
 			stamina: 21,
 			stability: 0,
-			freeStrikeDamage: 3, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 3,
+			freeStrikeType: DamageType.Damage,
 			retainer: {
 				level4: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'beastfolk-hound-4', name: 'Bring It Down!', type: FactoryLogic.type.createMain({ qualifiers: [ 'Encounter' ] }), keywords: [ AbilityKeyword.Melee, AbilityKeyword.Strike, AbilityKeyword.Weapon ], distance: [ FactoryLogic.distance.createMelee(1) ], target: 'One creature', sections: [ FactoryLogic.createAbilitySectionRoll(FactoryLogic.createPowerRoll({ characteristic: [ Characteristic.Might, Characteristic.Agility, Characteristic.Reason, Characteristic.Intuition, Characteristic.Presence ], tier1: '5 damage; the scout shifts 2', tier2: '8 damage; prone', tier3: '11 damage; prone, and the mentor can shift up to their speed' })) ] }) }),
 				level7: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'beastfolk-hound-7', name: 'Circling Hunt', type: FactoryLogic.type.createManeuver(), keywords: [ AbilityKeyword.Magic ], distance: [ FactoryLogic.distance.createSelf() ], target: 'Self', sections: [ FactoryLogic.createAbilitySectionText('Until the end of the scout\'s turn, the scout ignores enemy opportunity attacks. The scout moves up to their speed, and if they end adjacent to an enemy adjacent to their mentor, that enemy takes a bane on their next strike.') ] }) }),
@@ -2247,7 +2249,8 @@ const beastfolk: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(6, 'climb'),
 			stamina: 21,
 			stability: 0,
-			freeStrikeDamage: 2, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 2,
+			freeStrikeType: DamageType.Damage,
 			retainer: {
 				level4: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'beastfolk-monkey-4', name: 'Branch to Branch', type: FactoryLogic.type.createTrigger('The mentor is targeted by a melee strike'), keywords: [ AbilityKeyword.Ranged ], distance: [ FactoryLogic.distance.createRanged(5) ], target: 'The guide\'s mentor', sections: [ FactoryLogic.createAbilitySectionText('The mentor shifts 3 before the strike resolves. If this moves them out of distance, the strike misses.') ] }) }),
 				level7: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'beastfolk-monkey-7', name: 'Distracting Feint', type: FactoryLogic.type.createManeuver(), keywords: [ AbilityKeyword.Melee ], distance: [ FactoryLogic.distance.createMelee(2) ], target: 'One enemy', sections: [ FactoryLogic.createAbilitySectionText('The target takes a bane on their next strike, and the guide or one ally adjacent to the target shifts 2.') ] }) }),
@@ -2308,8 +2311,9 @@ const celestial: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 6,
 			stability: 0,
-			freeStrikeDamage: 2, freeStrikeType: DamageType.Holy,
-			withCaptain: '+1 damage bonus to strikes',
+			freeStrikeDamage: 2,
+			freeStrikeType: DamageType.Holy,
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.StrikeDamage, 1),
 			characteristics: FactoryLogic.createCharacteristics(2, 0, -1, 1, 1),
 			features: [
 				FactoryLogic.feature.createConditionImmunity({ id: 'verger-serene', name: 'Serene', conditions: [ ConditionType.Frightened ] }),
@@ -2331,8 +2335,9 @@ const celestial: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5, 'fly, hover'),
 			stamina: 5,
 			stability: 0,
-			freeStrikeDamage: 2, freeStrikeType: DamageType.Holy,
-			withCaptain: '+5 bonus to ranged distance',
+			freeStrikeDamage: 2,
+			freeStrikeType: DamageType.Holy,
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.RangedDistance, 5),
 			characteristics: FactoryLogic.createCharacteristics(-1, 1, 1, 2, 2),
 			features: [
 				FactoryLogic.feature.createConditionImmunity({ id: 'chorister-serene', name: 'Serene', conditions: [ ConditionType.Frightened ] }),
@@ -2354,7 +2359,8 @@ const celestial: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 50,
 			stability: 0,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Psychic,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Psychic,
 			characteristics: FactoryLogic.createCharacteristics(0, 1, 1, 2, 2),
 			features: [
 				FactoryLogic.feature.createConditionImmunity({ id: 'mendicant-serene', name: 'Serene', conditions: [ ConditionType.Frightened ] }),
@@ -2377,7 +2383,8 @@ const celestial: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(4),
 			stamina: 75,
 			stability: 4,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Holy,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Holy,
 			characteristics: FactoryLogic.createCharacteristics(3, 0, 0, 1, 2),
 			features: [
 				FactoryLogic.feature.createConditionImmunity({ id: 'throne-serene', name: 'Serene', conditions: [ ConditionType.Frightened ] }),
@@ -2400,7 +2407,8 @@ const celestial: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(6, 'fly'),
 			stamina: 60,
 			stability: 0,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Holy,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Holy,
 			characteristics: FactoryLogic.createCharacteristics(0, 1, 2, 1, 2),
 			features: [
 				FactoryLogic.feature.createConditionImmunity({ id: 'cantor-serene', name: 'Serene', conditions: [ ConditionType.Frightened ] }),
@@ -2424,7 +2432,8 @@ const celestial: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5, 'fly'),
 			stamina: 70,
 			stability: 1,
-			freeStrikeDamage: 6, freeStrikeType: DamageType.Holy,
+			freeStrikeDamage: 6,
+			freeStrikeType: DamageType.Holy,
 			characteristics: FactoryLogic.createCharacteristics(1, 1, 2, 2, 1),
 			features: [
 				FactoryLogic.feature.createConditionImmunity({ id: 'dominion-serene', name: 'Serene', conditions: [ ConditionType.Frightened ] }),
@@ -2446,7 +2455,8 @@ const celestial: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(8, 'fly'),
 			stamina: 80,
 			stability: 0,
-			freeStrikeDamage: 6, freeStrikeType: DamageType.Holy,
+			freeStrikeDamage: 6,
+			freeStrikeType: DamageType.Holy,
 			characteristics: FactoryLogic.createCharacteristics(1, 3, 0, 1, 2),
 			features: [
 				FactoryLogic.feature.createConditionImmunity({ id: 'virtue-serene', name: 'Serene', conditions: [ ConditionType.Frightened ] }),
@@ -2469,7 +2479,8 @@ const celestial: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5, 'fly'),
 			stamina: 110,
 			stability: 3,
-			freeStrikeDamage: 8, freeStrikeType: DamageType.Holy,
+			freeStrikeDamage: 8,
+			freeStrikeType: DamageType.Holy,
 			characteristics: FactoryLogic.createCharacteristics(3, 1, 0, 1, 1),
 			features: [
 				FactoryLogic.feature.createConditionImmunity({ id: 'power-serene', name: 'Serene', conditions: [ ConditionType.Frightened ] }),
@@ -2492,7 +2503,8 @@ const celestial: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(6, 'fly'),
 			stamina: 200,
 			stability: 2,
-			freeStrikeDamage: 9, freeStrikeType: DamageType.Holy,
+			freeStrikeDamage: 9,
+			freeStrikeType: DamageType.Holy,
 			characteristics: FactoryLogic.createCharacteristics(2, 1, 2, 3, 3),
 			features: [
 				FactoryLogic.feature.createConditionImmunity({ id: 'seraph-serene', name: 'Serene', conditions: [ ConditionType.Frightened, ConditionType.Dazed, ConditionType.Taunted ] }),
@@ -2517,7 +2529,8 @@ const celestial: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5, 'fly'),
 			stamina: 110,
 			stability: 0,
-			freeStrikeDamage: 8, freeStrikeType: DamageType.Holy,
+			freeStrikeDamage: 8,
+			freeStrikeType: DamageType.Holy,
 			characteristics: FactoryLogic.createCharacteristics(0, 2, 2, 2, 3),
 			features: [
 				FactoryLogic.feature.createConditionImmunity({ id: 'principality-serene', name: 'Serene', conditions: [ ConditionType.Frightened ] }),
@@ -2540,7 +2553,8 @@ const celestial: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(6, 'fly'),
 			stamina: 240,
 			stability: 2,
-			freeStrikeDamage: 9, freeStrikeType: DamageType.Holy,
+			freeStrikeDamage: 9,
+			freeStrikeType: DamageType.Holy,
 			characteristics: FactoryLogic.createCharacteristics(2, 1, 3, 3, 4),
 			features: [
 				FactoryLogic.feature.createConditionImmunity({ id: 'concordant-serene', name: 'Serene', conditions: [ ConditionType.Frightened ] }),
@@ -2566,7 +2580,8 @@ const celestial: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5, 'fly, hover'),
 			stamina: 400,
 			stability: 5,
-			freeStrikeDamage: 11, freeStrikeType: DamageType.Holy,
+			freeStrikeDamage: 11,
+			freeStrikeType: DamageType.Holy,
 			characteristics: FactoryLogic.createCharacteristics(3, 1, 3, 4, 5),
 			features: [
 				FactoryLogic.feature.createConditionImmunity({ id: 'silence-serene', name: 'Serene', conditions: [ ConditionType.Frightened ] }),
@@ -2610,7 +2625,8 @@ const deva: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 50,
 			stability: 0,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Fire,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Fire,
 			characteristics: FactoryLogic.createCharacteristics(0, 1, 2, 1, 0),
 			features: [
 				FactoryLogic.feature.createDamageModifier({ id: 'reaver-immunity', name: 'Immunity', modifiers: [ FactoryLogic.damageModifier.create({ damageType: DamageType.Fire, modifierType: DamageModifierType.Immunity, value: 2 }) ] }),
@@ -2633,7 +2649,8 @@ const deva: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(7, 'fly'),
 			stamina: 50,
 			stability: 0,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Lightning,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Lightning,
 			characteristics: FactoryLogic.createCharacteristics(0, 2, 1, 1, 1),
 			features: [
 				FactoryLogic.feature.createDamageModifier({ id: 'runner-immunity', name: 'Immunity', modifiers: [ FactoryLogic.damageModifier.create({ damageType: DamageType.Lightning, modifierType: DamageModifierType.Immunity, value: 2 }) ] }),
@@ -2656,7 +2673,8 @@ const deva: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(6, 'swim'),
 			stamina: 50,
 			stability: 0,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Cold,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Cold,
 			characteristics: FactoryLogic.createCharacteristics(1, 2, 0, 1, 1),
 			features: [
 				FactoryLogic.feature.createDamageModifier({ id: 'duelist-immunity', name: 'Immunity', modifiers: [ FactoryLogic.damageModifier.create({ damageType: DamageType.Cold, modifierType: DamageModifierType.Immunity, value: 2 }) ] }),
@@ -2679,7 +2697,8 @@ const deva: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 50,
 			stability: 0,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Poison,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Poison,
 			characteristics: FactoryLogic.createCharacteristics(0, 1, 1, 2, 2),
 			features: [
 				FactoryLogic.feature.createDamageModifier({ id: 'shaper-immunity', name: 'Immunity', modifiers: [ FactoryLogic.damageModifier.create({ damageType: DamageType.Acid, modifierType: DamageModifierType.Immunity, value: 2 }), FactoryLogic.damageModifier.create({ damageType: DamageType.Poison, modifierType: DamageModifierType.Immunity, value: 2 }) ] }),
@@ -2702,7 +2721,8 @@ const deva: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 60,
 			stability: 0,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Corruption,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Corruption,
 			characteristics: FactoryLogic.createCharacteristics(1, 0, 1, 3, 0),
 			features: [
 				FactoryLogic.feature.createDamageModifier({ id: 'corpsetender-immunity', name: 'Immunity', modifiers: [ FactoryLogic.damageModifier.create({ damageType: DamageType.Corruption, modifierType: DamageModifierType.Immunity, value: 3 }) ] }),
@@ -2725,7 +2745,8 @@ const deva: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(4, 'burrow'),
 			stamina: 60,
 			stability: 3,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Damage,
 			characteristics: FactoryLogic.createCharacteristics(3, 0, 0, 1, 1),
 			features: [
 				FactoryLogic.feature.create({ id: 'warden-stone-endurance', name: 'Stone Endurance', description: 'The first time each round the fault warden takes damage, it reduces that damage by 3.' }),
@@ -2747,7 +2768,8 @@ const deva: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(6),
 			stamina: 70,
 			stability: 0,
-			freeStrikeDamage: 6, freeStrikeType: DamageType.Psychic,
+			freeStrikeDamage: 6,
+			freeStrikeType: DamageType.Psychic,
 			characteristics: FactoryLogic.createCharacteristics(1, 3, 1, 1, 0),
 			features: [
 				FactoryLogic.feature.createDamageModifier({ id: 'knife-immunity', name: 'Immunity', modifiers: [ FactoryLogic.damageModifier.create({ damageType: DamageType.Psychic, modifierType: DamageModifierType.Immunity, value: 4 }) ] }),
@@ -2770,7 +2792,8 @@ const deva: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(6),
 			stamina: 21,
 			stability: 0,
-			freeStrikeDamage: 2, freeStrikeType: DamageType.Lightning,
+			freeStrikeDamage: 2,
+			freeStrikeType: DamageType.Lightning,
 			retainer: {
 				level4: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'deva-storm-courier-4', name: 'Sudden Squall', type: FactoryLogic.type.createMain({ qualifiers: [ 'Encounter' ] }), keywords: [ AbilityKeyword.Area, AbilityKeyword.Magic ], distance: [ FactoryLogic.distance.createSpecial('3 cube within 10') ], target: 'Each enemy in the area', sections: [ FactoryLogic.createAbilitySectionRoll(FactoryLogic.createPowerRoll({ characteristic: [ Characteristic.Might, Characteristic.Agility, Characteristic.Reason, Characteristic.Intuition, Characteristic.Presence ], tier1: '3 lightning damage; push 1', tier2: '5 lightning damage; push 2', tier3: '8 lightning damage; push 3' })) ] }) }),
 				level7: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'deva-storm-courier-7', name: 'Eye on the Horizon', type: FactoryLogic.type.createTrigger('The mentor is targeted by a ranged strike'), keywords: [ AbilityKeyword.Ranged ], distance: [ FactoryLogic.distance.createRanged(10) ], target: 'The courier\'s mentor', sections: [ FactoryLogic.createAbilitySectionText('The mentor shifts 3 before the strike resolves. If this moves them out of distance, the strike misses.') ] }) }),
@@ -2795,7 +2818,8 @@ const deva: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 21,
 			stability: 0,
-			freeStrikeDamage: 2, freeStrikeType: DamageType.Fire,
+			freeStrikeDamage: 2,
+			freeStrikeType: DamageType.Fire,
 			retainer: {
 				level4: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'deva-ember-cindercaster-4', name: 'Flashflame', type: FactoryLogic.type.createMain({ qualifiers: [ 'Encounter' ] }), keywords: [ AbilityKeyword.Area, AbilityKeyword.Magic ], distance: [ FactoryLogic.distance.createSpecial('2 burst within 10') ], target: 'Each enemy in the area', sections: [ FactoryLogic.createAbilitySectionRoll(FactoryLogic.createPowerRoll({ characteristic: [ Characteristic.Might, Characteristic.Agility, Characteristic.Reason, Characteristic.Intuition, Characteristic.Presence ], tier1: '5 fire damage', tier2: '8 fire damage', tier3: '11 fire damage' })), FactoryLogic.createAbilitySectionText('Each target that takes damage has fire weakness 3 until the end of the cindercaster\'s next turn.') ] }) }),
 				level7: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'deva-ember-cindercaster-7', name: 'Stoke the Blaze', type: FactoryLogic.type.createTrigger('The mentor reduces an enemy to 0 Stamina'), keywords: [ AbilityKeyword.Ranged ], distance: [ FactoryLogic.distance.createRanged(10) ], target: 'The cindercaster\'s mentor', sections: [ FactoryLogic.createAbilitySectionText('The mentor gains 5 temporary Stamina and their next strike before the end of their next turn deals 3 additional fire damage.') ] }) }),
@@ -2820,7 +2844,8 @@ const deva: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 21,
 			stability: 0,
-			freeStrikeDamage: 2, freeStrikeType: DamageType.Poison,
+			freeStrikeDamage: 2,
+			freeStrikeType: DamageType.Poison,
 			retainer: {
 				level4: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'deva-wild-verdant-4', name: 'Briar Shelter', type: FactoryLogic.type.createMain({ qualifiers: [ 'Encounter' ] }), keywords: [ AbilityKeyword.Ranged ], distance: [ FactoryLogic.distance.createRanged(5) ], target: 'Self and each ally', sections: [ FactoryLogic.createAbilitySectionRoll(FactoryLogic.createPowerRoll({ characteristic: [ Characteristic.Might, Characteristic.Agility, Characteristic.Reason, Characteristic.Intuition, Characteristic.Presence ], tier1: 'Each target gains 4 temporary Stamina', tier2: 'Each target gains 4 temporary Stamina', tier3: 'Each target gains 4 temporary Stamina' })), FactoryLogic.createAbilitySectionText('Each target gains 4 temporary Stamina. Until the end of the verdant attendant\'s next turn, enemies treat squares adjacent to any affected target as difficult terrain.') ] }) }),
 				level7: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'deva-wild-verdant-7', name: 'Regrow', type: FactoryLogic.type.createTrigger('The target becomes winded'), keywords: [ AbilityKeyword.Ranged ], distance: [ FactoryLogic.distance.createRanged(5) ], target: 'One ally', sections: [ FactoryLogic.createAbilitySectionText('The target can spend a Recovery and shifts 2.') ] }) }),
@@ -2861,7 +2886,8 @@ const ironbound: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 160,
 			stability: 4,
-			freeStrikeDamage: 6, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 6,
+			freeStrikeType: DamageType.Damage,
 			characteristics: FactoryLogic.createCharacteristics(3, 0, 0, 1, 1),
 			features: [
 				FactoryLogic.feature.createDamageModifier({ id: 'sentinel-immunity', name: 'Immunity & Weakness', modifiers: [ FactoryLogic.damageModifier.create({ damageType: DamageType.Poison, modifierType: DamageModifierType.Immunity, value: 5 }), FactoryLogic.damageModifier.create({ damageType: DamageType.Lightning, modifierType: DamageModifierType.Weakness, value: 5 }) ] }),
@@ -2884,7 +2910,8 @@ const ironbound: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 180,
 			stability: 4,
-			freeStrikeDamage: 8, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 8,
+			freeStrikeType: DamageType.Damage,
 			characteristics: FactoryLogic.createCharacteristics(3, 0, 0, 1, 0),
 			features: [
 				FactoryLogic.feature.createDamageModifier({ id: 'siege-immunity', name: 'Immunity & Weakness', modifiers: [ FactoryLogic.damageModifier.create({ damageType: DamageType.Poison, modifierType: DamageModifierType.Immunity, value: 6 }), FactoryLogic.damageModifier.create({ damageType: DamageType.Lightning, modifierType: DamageModifierType.Weakness, value: 5 }) ] }),
@@ -2909,7 +2936,8 @@ const ironbound: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 21,
 			stability: 1,
-			freeStrikeDamage: 2, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 2,
+			freeStrikeType: DamageType.Damage,
 			retainer: {
 				level4: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'ironbound-squire-4', name: 'Interpose Plating', type: FactoryLogic.type.createTrigger('The squire\'s mentor is targeted by a strike while adjacent to the squire', { qualifiers: [ 'Encounter' ] }), keywords: [ AbilityKeyword.Melee ], distance: [ FactoryLogic.distance.createMelee(1) ], target: 'The squire\'s mentor', sections: [ FactoryLogic.createAbilitySectionText('The squire swaps places with the mentor and becomes the new target of the strike, provided the squire is a valid target.') ] }) }),
 				level7: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'ironbound-squire-7', name: 'Fortress Mode', type: FactoryLogic.type.createManeuver({ qualifiers: [ 'Encounter' ] }), keywords: [ AbilityKeyword.Magic ], distance: [ FactoryLogic.distance.createSelf() ], target: 'Self', sections: [ FactoryLogic.createAbilitySectionText('Until the squire moves, strikes made against allies adjacent to the squire take a bane.') ] }) }),
@@ -2950,8 +2978,9 @@ const orian: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5, 'swim'),
 			stamina: 4,
 			stability: 0,
-			freeStrikeDamage: 2, freeStrikeType: DamageType.Damage,
-			withCaptain: '+2 to Speed',
+			freeStrikeDamage: 2,
+			freeStrikeType: DamageType.Damage,
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.Speed, 2),
 			characteristics: FactoryLogic.createCharacteristics(1, 2, 0, 0, 1),
 			features: [
 				FactoryLogic.feature.create({ id: 'tidehunter-depths-born', name: 'Depths-Born', description: 'Water is home: full Speed while swimming, clear sight in murk and darkness, and deep, cold, or turbulent water never slows the tide-hunter.' }),
@@ -2971,7 +3000,8 @@ const orian: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5, 'swim'),
 			stamina: 15,
 			stability: 0,
-			freeStrikeDamage: 2, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 2,
+			freeStrikeType: DamageType.Damage,
 			characteristics: FactoryLogic.createCharacteristics(2, 2, 0, 1, 0),
 			features: [
 				FactoryLogic.feature.create({ id: 'harpooner-depths-born', name: 'Depths-Born', description: 'Water is home: full Speed while swimming, clear sight in murk and darkness, and deep, cold, or turbulent water never slows the harpooner.' }),
@@ -2992,7 +3022,8 @@ const orian: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5, 'swim'),
 			stamina: 20,
 			stability: 0,
-			freeStrikeDamage: 2, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 2,
+			freeStrikeType: DamageType.Damage,
 			characteristics: FactoryLogic.createCharacteristics(0, 1, 2, 1, 2),
 			features: [
 				FactoryLogic.feature.create({ id: 'caller-depths-born', name: 'Depths-Born', description: 'Water is home: full Speed while swimming, clear sight in murk and darkness, and deep, cold, or turbulent water never slows the current-caller.' }),
@@ -3012,7 +3043,8 @@ const orian: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5, 'swim'),
 			stamina: 57,
 			stability: 2,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Damage,
 			characteristics: FactoryLogic.createCharacteristics(3, 1, 0, 0, 1),
 			features: [
 				FactoryLogic.feature.create({ id: 'shelfbreaker-depths-born', name: 'Depths-Born', description: 'Water is home: full Speed while swimming, clear sight in murk and darkness, and deep, cold, or turbulent water never slows the shelf-breaker.' }),
@@ -3033,7 +3065,8 @@ const orian: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(6, 'swim'),
 			stamina: 155,
 			stability: 1,
-			freeStrikeDamage: 4, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 4,
+			freeStrikeType: DamageType.Damage,
 			characteristics: FactoryLogic.createCharacteristics(2, 3, 1, 2, 2),
 			features: [
 				FactoryLogic.feature.create({ id: 'huntmother-depths-born', name: 'Depths-Born', description: 'Water is home: full Speed while swimming, clear sight in murk and darkness, and deep, cold, or turbulent water never slows the hunt-mother.' }),
@@ -3069,7 +3102,8 @@ const mount: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(9),
 			stamina: 30,
 			stability: 1,
-			freeStrikeDamage: 4, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 4,
+			freeStrikeType: DamageType.Damage,
 			characteristics: FactoryLogic.createCharacteristics(2, 2, -3, 1, 0),
 			features: [
 				FactoryLogic.feature.create({ id: 'mantilla-mount', name: 'Mount (1M)', description: 'A creature of size 1M or smaller can ride the mantilla.' }),
@@ -3089,7 +3123,8 @@ const mount: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(10, 'fly'),
 			stamina: 35,
 			stability: 0,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Damage,
 			characteristics: FactoryLogic.createCharacteristics(1, 3, -2, 2, 0),
 			features: [
 				FactoryLogic.feature.create({ id: 'owlfalcon-mount', name: 'Mount (1M)', description: 'A creature of size 1M or smaller can ride the owlfalcon.' }),
@@ -3109,7 +3144,8 @@ const mount: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(10, 'fly, hover'),
 			stamina: 24,
 			stability: 0,
-			freeStrikeDamage: 4, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 4,
+			freeStrikeType: DamageType.Damage,
 			characteristics: FactoryLogic.createCharacteristics(0, 3, -3, 1, 0),
 			features: [
 				FactoryLogic.feature.create({ id: 'dragonfly-mount', name: 'Mount (1M)', description: 'A creature of size 1M or smaller can ride the dragonfly.' }),
@@ -3129,7 +3165,8 @@ const mount: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(7, 'climb'),
 			stamina: 32,
 			stability: 2,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Damage,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Damage,
 			characteristics: FactoryLogic.createCharacteristics(2, 1, -4, 0, 0),
 			features: [
 				FactoryLogic.feature.create({ id: 'lizard-mount', name: 'Mount (1M)', description: 'A creature of size 1M or smaller can ride the lizard.' }),
@@ -3166,8 +3203,9 @@ const siabhra: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 4,
 			stability: 0,
-			freeStrikeDamage: 2, freeStrikeType: DamageType.Psychic,
-			withCaptain: '+1 damage bonus to strikes',
+			freeStrikeDamage: 2,
+			freeStrikeType: DamageType.Psychic,
+			withCaptain: FactoryLogic.createCaptainBonus(CaptainBonusType.StrikeDamage, 1),
 			characteristics: FactoryLogic.createCharacteristics(0, 2, 0, 2, 0),
 			features: [
 				FactoryLogic.feature.create({ id: 'reflector-flickering', name: 'Flickering Visages', description: 'If the reflector is adjacent to a síabhra ally, attacks against it take a bane.' }),
@@ -3188,7 +3226,8 @@ const siabhra: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 30,
 			stability: 0,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Psychic,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Psychic,
 			characteristics: FactoryLogic.createCharacteristics(0, 2, 0, 2, 0),
 			features: [
 				FactoryLogic.feature.create({ id: 'infiltrator-flickering', name: 'Flickering Visages', description: 'If the infiltrator is adjacent to a síabhra ally, attacks against it take a bane.' }),
@@ -3211,7 +3250,8 @@ const siabhra: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(6),
 			stamina: 120,
 			stability: 0,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Psychic,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Psychic,
 			characteristics: FactoryLogic.createCharacteristics(0, 2, 0, 3, 0),
 			features: [
 				FactoryLogic.feature.create({ id: 'masklord-flickering', name: 'Flickering Visages', description: 'If the masklord is adjacent to a síabhra ally, attacks against it take a bane.' }),
@@ -3237,7 +3277,8 @@ const siabhra: MonsterGroup = {
 			speed: FactoryLogic.createSpeed(5),
 			stamina: 30,
 			stability: 0,
-			freeStrikeDamage: 5, freeStrikeType: DamageType.Psychic,
+			freeStrikeDamage: 5,
+			freeStrikeType: DamageType.Psychic,
 			retainer: {
 				level4: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'siabhra-changeling-4', name: 'Pattern Redirection', type: FactoryLogic.type.createTrigger('A creature imposes a condition on the changeling or its mentor'), keywords: [ AbilityKeyword.Magic, AbilityKeyword.Melee ], distance: [ FactoryLogic.distance.createMelee(1) ], target: 'The triggering creature', sections: [ FactoryLogic.createAbilitySectionText('The condition is applied to the triggering creature rather than to the changeling or its mentor.') ] }) }),
 				level7: FactoryLogic.feature.createAbility({ ability: FactoryLogic.createAbility({ id: 'siabhra-changeling-7', name: 'Go Get \'Em, Tiger', type: FactoryLogic.type.createMain(), keywords: [ AbilityKeyword.Magic, AbilityKeyword.Ranged ], distance: [ FactoryLogic.distance.createRanged(5) ], target: 'One enemy', sections: [ FactoryLogic.createAbilitySectionRoll(FactoryLogic.createPowerRoll({ characteristic: [ Characteristic.Might, Characteristic.Agility, Characteristic.Reason, Characteristic.Intuition, Characteristic.Presence ], tier1: 'The target must use the Charge action against one creature of the changeling\'s choice', tier2: 'The target must use the Charge action against one creature of the changeling\'s choice', tier3: 'The target must use the Charge action against one creature of the changeling\'s choice' })) ] }) }),
@@ -5303,6 +5344,7 @@ You are a member of the Hospitallers, and are trained in the field medicine of T
 			selected: false
 		}
 	],
+	regionMaps: [],
 	tacticalMaps: [],
 	terrain: [
 		{

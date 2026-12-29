@@ -2,6 +2,8 @@
 	flex: 0 0 50px;
 	padding: 0 12px;
 	background-color: var(--fs-chrome);
+	border-bottom: 1px solid var(--fs-chrome-edge);
+	color: var(--fs-chrome-text);
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -18,4 +20,20 @@
 		align-items: center;
 		gap: 5px;
 	}
+}
+
+// Rows that animate with a view transition (in the encounter runner and builder) are drawn above the page while they move.
+// Giving the header a name of its own keeps it above them, so a row scrolled part-way under it doesn't show over it.
+.app-header {
+	view-transition-name: app-header;
+}
+
+// A row that arrives is drawn after everything that was already there, so the header is lifted above it
+::view-transition-group(app-header) {
+	z-index: 1;
+}
+
+::view-transition-old(app-header),
+::view-transition-new(app-header) {
+	animation: none;
 }

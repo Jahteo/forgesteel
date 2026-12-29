@@ -7,7 +7,9 @@
 
 	.encounter-workspace-column {
 		flex: 1 1 0;
+		min-width: 0;
 		overflow-y: auto;
+		container-type: inline-size;
 
 		.encounter-group-panel,
 		.encounter-terrain-panel {
@@ -17,9 +19,10 @@
 
 			.slot-row,
 			.terrain-row {
-				border: 1px solid rgb(220, 220, 220);
+				border: 1px solid var(--fs-border-strong);
 				border-radius: 10px;
 				background-color: var(--fs-surface);
+				color: var(--fs-text);
 				padding: 10px;
 				display: flex;
 				flex-direction: row;
@@ -28,14 +31,28 @@
 
 				.content {
 					flex: 1 1 0;
-					border-right: 1px solid rgb(220, 220, 220);
+					border-right: 1px solid var(--fs-border-strong);
 					padding-right: 10px;
 					min-height: 40px;
 				}
 
 				.actions {
-					min-width: 120px;
+					min-width: 150px;
 					flex: 0 0 auto;
+				}
+
+				// In a narrow column the count moves under the monster rather than squeezing it
+				@container (max-width: 520px) {
+					flex-direction: column;
+					align-items: stretch;
+
+					.content {
+						flex: 0 0 auto;
+						border-right: none;
+						border-bottom: 1px solid var(--fs-border-strong);
+						padding-right: 0;
+						padding-bottom: 10px;
+					}
 				}
 
 				&.customizing {
@@ -43,7 +60,7 @@
 				}
 
 				&:hover {
-					background-color: rgba(0, 0, 0, 0.05);
+					background-color: var(--fs-hover-fill);
 				}
 			}
 
@@ -53,13 +70,14 @@
 				flex-direction: column;
 				gap: 5px;
 				padding: 10px;
-				border: 1px solid rgb(220, 220, 220);
+				border: 1px solid var(--fs-border-strong);
 				border-radius: 0 0 10px 10px;
 				background-color: var(--fs-surface);
+				color: var(--fs-text);
 			}
 
 			.group-edit-row {
-				border: 1px solid rgb(220, 220, 220);
+				border: 1px solid var(--fs-border-strong);
 				border-radius: 10px;
 				background-color: var(--fs-surface);
 				padding: 10px;
@@ -68,7 +86,7 @@
 				gap: 5px;
 
 				&:hover {
-					background-color: rgba(0, 0, 0, 0.05);
+					background-color: var(--fs-hover-fill);
 				}
 			}
 
@@ -78,38 +96,43 @@
 				border: 1px solid transparent;
 				border-radius: 15px;
 
-				.drop-info-container {
-					opacity: 1 !important;
-					position: absolute;
-					left: 0;
-					right: 0;
-					top: 0;
-					bottom: 0;
-					display: flex;
-					align-items: center;
-					justify-content: center;
+				// The room a dropped monster would take: closed until it's dragged over, then a row's worth
+				.drop-gap {
+					display: grid;
+					grid-template-rows: 0fr;
+					overflow: hidden;
+					margin-top: 0;
+					transition: grid-template-rows 0.16s ease-out, margin-top 0.16s ease-out;
 
-					.drop-info {
-						background: white;
-						padding: 5px 10px;
-						border-radius: 5px;
-						box-shadow: var(--fs-shadow-raised);
+					.drop-gap-row {
+						min-height: 0;
+						overflow: hidden;
+						display: flex;
+						align-items: center;
+						justify-content: center;
+						border-radius: 10px;
+						font-size: 13px;
+						font-weight: 600;
+						color: var(--fs-text-strong);
+						opacity: 0;
+						transition: opacity 0.16s ease-out;
 					}
 				}
 
 				&.drag-highlight {
 					background-color: var(--fs-accent-wash);
 
-					.ant-space {
-						opacity: 0.2;
-					}
-
 					&.drag-over {
 						border-color: var(--fs-accent);
 
-						.drop-info-container {
-							.drop-info {
-								font-weight: 600;
+						.drop-gap {
+							grid-template-rows: 1fr;
+							margin-top: 8px;
+
+							.drop-gap-row {
+								height: 56px;
+								border: 1px dashed var(--fs-accent);
+								opacity: 1;
 							}
 						}
 					}
@@ -120,6 +143,7 @@
 
 	.encounter-list-column {
 		flex: 1 1 0;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		padding: 0 5px;
@@ -128,9 +152,10 @@
 
 .monster-list-item,
 .terrain-list-item {
-	border: 1px solid rgb(220, 220, 220);
+	border: 1px solid var(--fs-border-strong);
 	border-radius: 10px;
 	background-color: var(--fs-surface);
+	color: var(--fs-text);
 	padding: 5px 10px;
 	display: flex;
 	flex-direction: row;
@@ -148,32 +173,503 @@
 	}
 
 	&:hover {
-		background-color: rgba(0, 0, 0, 0.05);
+		background-color: var(--fs-hover-fill);
 	}
 }
 
-html[data-theme="dark"] {
-	.encounter-edit-panel {
-		.encounter-workspace-column {
-			.encounter-group-panel,
-			.encounter-terrain-panel {
-				.slot-row,
-				.terrain-row,
-				.customize-panel {
-					color: rgba(255, 255, 255, 0.88);
+// --- prototype: Stawl-style feedback ---
+.encounter-edit-panel {
+	.encounter-group-panel {
+		border-radius: 10px;
+
+		.add-target-tag {
+			margin-left: 8px;
+			font-size: 11px;
+			font-weight: 400;
+			color: var(--fs-accent);
+			text-transform: none;
+		}
+
+		.group-ev-badge {
+			font-size: 13px;
+			font-weight: 700;
+			padding: 1px 8px;
+			border-radius: 10px;
+			white-space: nowrap;
+			color: #fff;
+
+			&.ok { background: #3f9c5a; }
+			&.low { background: #d4a017; }
+			&.high { background: #d0453b; }
+
+			.ev-symbol { font-size: 10px; }
+
+			// It turns over when the group goes low, ok or high
+			&.turned-0,
+			&.turned-1 {
+				animation: group-ev-turn-0 0.4s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+
+				:root[data-motion='subtle'] & {
+					animation: group-ev-fade-0 0.2s ease-out both;
+				}
+
+				:root[data-motion='off'] & {
+					animation: none;
+				}
+
+				@media (prefers-reduced-motion: reduce) {
+					animation: none;
+				}
+			}
+
+			&.turned-1 {
+				animation-name: group-ev-turn-1;
+
+				:root[data-motion='subtle'] & {
+					animation-name: group-ev-fade-1;
+				}
+
+				@media (prefers-reduced-motion: reduce) {
+					animation-name: none;
 				}
 			}
 		}
 
-		.encounter-list-column {
-			.filter-button {
-				color: rgba(255, 255, 255, 0.88);
-			}
+		.group-ev {
+			position: relative;
 		}
 
-		.monster-list-item,
-		.terrain-list-item {
-			color: rgba(255, 255, 255, 0.88);
+		// A thin line under the badge: the recommended range, and where this group is against it
+		.group-ev-meter {
+			position: absolute;
+			left: 4px;
+			right: 4px;
+			bottom: -6px;
+			height: 3px;
+			border-radius: 2px;
+			background: var(--fs-border-strong);
+
+			.recommended {
+				position: absolute;
+				top: 0;
+				bottom: 0;
+				border-radius: 2px;
+				background: #3f9c5a;
+				opacity: 0.6;
+			}
+
+			.at {
+				position: absolute;
+				top: -2px;
+				bottom: -2px;
+				width: 3px;
+				margin-left: -1.5px;
+				border-radius: 2px;
+				background: var(--fs-text-strong);
+				transition: left 0.3s ease-out;
+
+				:root[data-motion='off'] & {
+					transition: none;
+				}
+
+				@media (prefers-reduced-motion: reduce) {
+					transition: none;
+				}
+			}
 		}
+	}
+
+	.slot-row {
+		.ev-pill {
+			font-size: 12px;
+			font-weight: 700;
+			padding: 1px 8px;
+			border-radius: 10px;
+			border: 1px solid var(--fs-border-strong);
+			color: var(--fs-text-strong);
+			white-space: nowrap;
+		}
+
+		.slot-changes {
+			margin-top: 6px;
+		}
+	}
+
+	.monster-list-toolbar {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+
+		> :first-child { flex: 1 1 0; }
+	}
+}
+
+.monster-list-item,
+.terrain-list-item {
+	gap: 8px;
+
+	.ev-pill {
+		flex: 0 0 auto;
+		font-size: 12px;
+		font-weight: 700;
+		padding: 1px 8px;
+		border-radius: 10px;
+		border: 1px solid var(--fs-border-strong);
+		color: var(--fs-text-strong);
+		white-space: nowrap;
+	}
+}
+
+.squad-count {
+	flex: 1 1 0;
+	text-align: center;
+	line-height: 1.2;
+}
+
+.encounter-list-count {
+	font-size: 12px;
+	color: var(--fs-text-muted);
+}
+
+// In a narrow column the group's buttons drop under its name rather than squeezing it
+.encounter-group-panel > .header-text-panel {
+	flex-wrap: wrap;
+	row-gap: 5px;
+
+	.header-text-content {
+		flex: 1 1 90px;
+	}
+
+	& > :not(.header-text-content) {
+		margin-inline-start: auto;
+	}
+}
+
+// A column of groups, or of the slots in a group. Not an Ant Design Space, which wraps each child in an element of its own:
+// a row that arrives inside a new wrapper isn't seen as arriving, so it wouldn't animate.
+.builder-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+}
+
+// Groups and slots arriving, leaving and making room for each other.
+// These pseudo-elements belong to the document, not to the panel, so they can't be nested under it.
+::view-transition-group(.builder-row) {
+	animation-duration: 200ms;
+	animation-timing-function: ease-out;
+}
+
+// A group changes height when a slot arrives or leaves: keep its picture at its own size, pinned to the top, so the text doesn't stretch
+::view-transition-old(.builder-row),
+::view-transition-new(.builder-row) {
+	animation-duration: 200ms;
+	height: 100%;
+	object-fit: none;
+	object-position: top left;
+	overflow: clip;
+}
+
+::view-transition-new(.builder-enter):only-child {
+	animation: builder-enter 200ms ease-out both;
+}
+
+::view-transition-old(.builder-exit):only-child {
+	animation: builder-exit 200ms ease-in both;
+}
+
+@keyframes builder-enter {
+	from {
+		opacity: 0;
+		transform: translateY(-8px) scale(0.98);
+	}
+}
+
+@keyframes builder-exit {
+	to {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+
+// The rest of the page hasn't changed, so it doesn't cross-fade
+:root:has(.encounter-edit-panel)::view-transition-old(root),
+:root:has(.encounter-edit-panel)::view-transition-new(root) {
+	animation: none;
+}
+
+// A slot moved to another group travels there: it's the same slot, so its picture slides from one place to the other
+::view-transition-group(.builder-travel) {
+	animation-duration: 320ms;
+	animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+	z-index: 2;
+}
+
+// A group that joins the fight later sits back from the ones there at the start, with a dashed edge
+.encounter-edit-panel .selectable-panel.later-group {
+	margin-left: 18px;
+	// (The panel is as wide as the column, so it gives up what it's set back by)
+	width: calc(100% - 18px);
+	border-style: dashed;
+
+	&:not(.selected) {
+		background: color-mix(in srgb, var(--fs-surface) 70%, transparent);
+	}
+}
+
+// (It moves back and forward again, so the movement belongs to every group)
+.encounter-edit-panel .encounter-workspace-column .selectable-panel {
+	transition: margin-left 0.25s ease-out, width 0.25s ease-out;
+
+	:root[data-motion='off'] & {
+		transition: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
+}
+
+// (No height, and it takes back the stack's gap, so it adds no space)
+.encounter-edit-panel .groups-end {
+	height: 0;
+	margin-top: -8px;
+}
+
+// The token thrown from the list: it follows its own flight, in front of the rows that are moving
+::view-transition-group(thrown-token) {
+	animation: none;
+	z-index: 10;
+}
+
+// Its picture from before the rows started to move stays up too (it's the same picture): WebKit otherwise drops the token for a frame as they start
+::view-transition-old(thrown-token),
+::view-transition-new(thrown-token) {
+	animation: none;
+	opacity: 1;
+	mix-blend-mode: normal;
+}
+
+// The group a monster was just added to shows that it caught it: a flourish, so it needs the Motion option at full
+.group-caught {
+	display: none;
+}
+
+:root[data-motion='full'] .group-caught {
+	display: block;
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	pointer-events: none;
+	box-shadow: 0 0 0 2px var(--fs-accent-light);
+	background: var(--fs-accent-wash);
+	animation: group-caught 450ms ease-out both;
+}
+
+@keyframes group-caught {
+	to {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(.builder-row),
+	::view-transition-old(.builder-row),
+	::view-transition-new(.builder-row) {
+		animation: none !important;
+	}
+
+	.group-caught {
+		display: none !important;
+	}
+}
+
+@keyframes group-ev-turn-0 {
+	from {
+		transform: perspective(160px) rotateX(-180deg);
+	}
+}
+
+@keyframes group-ev-turn-1 {
+	from {
+		transform: perspective(160px) rotateX(-180deg);
+	}
+}
+
+@keyframes group-ev-fade-0 {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes group-ev-fade-1 {
+	from {
+		opacity: 0;
+	}
+}
+
+// A row that something else just changed (a rescale) flashes
+.encounter-edit-panel .slot-row {
+	position: relative;
+
+	.slot-flash {
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		pointer-events: none;
+		box-shadow: 0 0 0 2px var(--fs-accent-light);
+		background: var(--fs-accent-wash);
+		animation: group-caught 700ms ease-out both;
+
+		:root[data-motion='off'] & {
+			display: none;
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			display: none;
+		}
+	}
+
+	.slot-monster {
+		position: relative;
+		min-width: 0;
+	}
+
+	// Tokens fan out from the row's own when its count goes up, and fold back
+	.slot-fan {
+		display: none;
+	}
+}
+
+:root[data-motion='full'] .encounter-edit-panel .slot-row .slot-fan {
+	display: block;
+	position: absolute;
+	left: 0;
+	top: 50%;
+	width: 30px;
+	height: 30px;
+	margin-top: -15px;
+	pointer-events: none;
+
+	.fanned {
+		position: absolute;
+		inset: 0;
+		animation: slot-fan 750ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+	}
+
+	&.squads .fanned {
+		display: grid;
+		grid-template-columns: 14px 14px;
+		gap: 2px;
+		--fan-step: 34px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		display: none;
+	}
+}
+
+// (The name steps back while the tokens are over it)
+:root[data-motion='full'] .encounter-edit-panel .slot-row .slot-monster.fanning .combatant-button-details {
+	animation: slot-fan-name 750ms ease-out both;
+
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+	}
+}
+
+@keyframes slot-fan-name {
+	25%,
+	70% {
+		opacity: 0.12;
+	}
+}
+
+@keyframes slot-fan {
+	0% {
+		opacity: 0;
+		transform: translateX(0);
+	}
+
+	30%,
+	65% {
+		opacity: 1;
+		transform: translateX(calc(var(--fan-index) * var(--fan-step, 20px)));
+	}
+
+	100% {
+		opacity: 0;
+		transform: translateX(0);
+	}
+}
+
+// What's being dragged is lifted off the page: a little bigger, tilted, with a shadow under it.
+// (One level in, so that where it is still measures true: that's what it's sent back to the list from)
+.encounter-edit-panel .drag-lifted .lifted {
+	border-radius: 10px;
+	background: var(--fs-surface);
+	box-shadow: var(--fs-shadow-raised);
+	transform: scale(1.03) rotate(-1.5deg);
+	animation: drag-lift 0.15s ease-out;
+	cursor: grabbing;
+
+	:root[data-motion='off'] & {
+		transform: none;
+		animation: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		transform: none;
+		animation: none;
+	}
+}
+
+@keyframes drag-lift {
+	from {
+		transform: none;
+		box-shadow: none;
+	}
+}
+
+:root[data-motion='off'] .encounter-edit-panel .drag-target .drop-gap,
+:root[data-motion='off'] .encounter-edit-panel .drag-target .drop-gap .drop-gap-row {
+	transition: none;
+}
+
+// The empty group that a dragged monster can start: it unfolds as the monster is picked up
+.encounter-edit-panel .selectable-panel.unfolding {
+	animation: group-unfold 0.22s ease-out;
+
+	:root[data-motion='off'] & {
+		animation: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+	}
+}
+
+:root[data-motion='subtle'] .encounter-edit-panel .selectable-panel.unfolding {
+	animation: group-ev-fade-0 0.2s ease-out;
+}
+
+// (It's revealed, not turned or scaled: where it is has to measure true from the start, for it to be dropped on)
+@keyframes group-unfold {
+	from {
+		opacity: 0;
+		clip-path: inset(0 0 100% 0 round 10px);
+	}
+
+	to {
+		opacity: 1;
+		clip-path: inset(0 0 0 0 round 10px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.encounter-edit-panel .drag-target .drop-gap,
+	.encounter-edit-panel .drag-target .drop-gap .drop-gap-row {
+		transition: none;
 	}
 }

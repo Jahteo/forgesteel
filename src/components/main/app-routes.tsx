@@ -14,6 +14,7 @@ import { useSessionActions } from '@/hooks/use-session-actions';
 const AuthPage = lazy(() => import('@/components/pages/auth/auth-page').then(m => ({ default: m.AuthPage })));
 const BackupPage = lazy(() => import('@/components/pages/backup/backup-page').then(m => ({ default: m.BackupPage })));
 const ClocktowerPage = lazy(() => import('@/components/pages/clocktower/clocktower-page').then(m => ({ default: m.ClocktowerPage })));
+const HelpPage = lazy(() => import('@/components/pages/help/help-page').then(m => ({ default: m.HelpPage })));
 const HeroEditPage = lazy(() => import('@/components/pages/heroes/hero-edit/hero-edit-page').then(m => ({ default: m.HeroEditPage })));
 const HeroListPage = lazy(() => import('@/components/pages/heroes/hero-list/hero-list-page').then(m => ({ default: m.HeroListPage })));
 const HeroSheetPreviewPage = lazy(() => import('@/components/pages/heroes/hero-sheet/hero-sheet-preview-page').then(m => ({ default: m.HeroSheetPreviewPage })));
@@ -22,7 +23,8 @@ const LibraryEditPage = lazy(() => import('@/components/pages/library/library-ed
 const LibraryListPage = lazy(() => import('@/components/pages/library/library-list/library-list-page').then(m => ({ default: m.LibraryListPage })));
 const LibraryPrintPage = lazy(() => import('@/components/pages/library/library-print/library-print-page').then(m => ({ default: m.LibraryPrintPage })));
 const SessionDirectorPage = lazy(() => import('@/components/pages/session/director/session-director-page').then(m => ({ default: m.SessionDirectorPage })));
-const SessionPlayerPage = lazy(() => import('@/components/pages/session/player/session-player-page').then(m => ({ default: m.SessionPlayerPage })));
+const SessionJoinPage = lazy(() => import('@/components/pages/session/join/session-join-page').then(m => ({ default: m.SessionJoinPage })));
+const SessionSecondScreenPage = lazy(() => import('@/components/pages/session/second-screen/session-second-screen-page').then(m => ({ default: m.SessionSecondScreenPage })));
 const TransferPage = lazy(() => import('@/components/pages/transfer/transfer-page').then(m => ({ default: m.TransferPage })));
 const WelcomePage = lazy(() => import('@/components/pages/welcome/welcome-page').then(m => ({ default: m.WelcomePage })));
 
@@ -44,12 +46,14 @@ export const AppRoutes = (props: Props) => {
 	const directorSourcebooks = useDirectorSourcebooks();
 	const homebrewSourcebooks = useHomebrewSourcebooks();
 
-	const { persistHero, persistHomebrewSourcebook, persistConnectionSettings, dataService } = props.persistence;
+	const { persistHero, persistHomebrewSourcebook, replaceHomebrewSourcebook, deleteHomebrewSourcebook, persistConnectionSettings, dataService } = props.persistence;
 	const {
 		createLibraryElement,
 		moveLibraryElement,
 		deleteLibraryElement,
 		saveLibraryElement,
+		createInAdventure,
+		editFromAdventure,
 		importLibraryElement,
 		copyLibraryElementCode,
 		exportLibraryElementData,
@@ -82,11 +86,13 @@ export const AppRoutes = (props: Props) => {
 		startMontage,
 		startNegotiation,
 		startMap,
+		startRegionMap,
 		startCounter,
 		updateEncounter,
 		updateMontage,
 		updateNegotiation,
 		updateMap,
+		updateRegionMap,
 		updateCounter,
 		finishSessionElement,
 		importSession
@@ -103,9 +109,10 @@ export const AppRoutes = (props: Props) => {
 		onShowHeroState,
 		onShowParty,
 		onShowReference,
-		showSourcebooks,
 		showEncounterTools,
-		showPlayerView
+		showSharing,
+		showHosting,
+		showCampaigns
 	} = props.modals;
 
 	return (
@@ -121,9 +128,9 @@ export const AppRoutes = (props: Props) => {
 							<WelcomePage
 								sourcebooks={sourcebooks}
 								params={footerParams}
-								onNewHero={() => newHero('')}
-								onPregen={hero => importHero(hero, '')}
-								onNewEncounter={() => createLibraryElement('encounter', '', null)}
+								addHero={newHero}
+								importHero={importHero}
+								createElement={(kind, sourcebookID, element, then) => createLibraryElement(kind, sourcebookID, element, then)}
 							/>
 						}
 					/>
@@ -171,6 +178,7 @@ export const AppRoutes = (props: Props) => {
 									showAbility={onSelectAbility}
 									showHeroState={onShowHeroState}
 									showHeroReference={onShowReference}
+									updateHero={persistHero}
 									setNotes={setNotes}
 									onAddSquad={addSquad}
 									onRemoveSquad={removeSquad}
@@ -214,10 +222,12 @@ export const AppRoutes = (props: Props) => {
 								<LibraryListPage
 									sourcebooks={sourcebooks}
 									params={footerParams}
-									showSourcebooks={showSourcebooks}
+									persistHomebrewSourcebook={persistHomebrewSourcebook}
+									replaceHomebrewSourcebook={replaceHomebrewSourcebook}
+									deleteHomebrewSourcebook={deleteHomebrewSourcebook}
 									showMonster={monster => onSelectMonster(undefined, monster, undefined, undefined)}
 									showEncounterTools={showEncounterTools}
-									createElement={(kind, sourcebookID, element) => createLibraryElement(kind, sourcebookID, element)}
+									createElement={(kind, sourcebookID, element, then) => createLibraryElement(kind, sourcebookID, element, then)}
 									importElement={importLibraryElement}
 									moveElement={moveLibraryElement}
 									deleteElement={deleteLibraryElement}
@@ -229,6 +239,7 @@ export const AppRoutes = (props: Props) => {
 									startMontage={startMontage}
 									startNegotiation={startNegotiation}
 									startMap={startMap}
+									startRegionMap={startRegionMap}
 								/>
 							}
 						/>
@@ -241,6 +252,8 @@ export const AppRoutes = (props: Props) => {
 									showMonster={(monster, monsterGroup) => onSelectMonster(undefined, monster, monsterGroup, undefined)}
 									showTerrain={onSelectTerrain}
 									saveChanges={saveLibraryElement}
+									createInAdventure={createInAdventure}
+									editFromAdventure={editFromAdventure}
 								/>
 							}
 						/>
@@ -264,17 +277,21 @@ export const AppRoutes = (props: Props) => {
 								<SessionDirectorPage
 									sourcebooks={directorSourcebooks}
 									params={footerParams}
-									showPlayerView={showPlayerView}
+									showSharing={showSharing}
+									showHosting={showHosting}
+									showCampaigns={showCampaigns}
 									startEncounter={startEncounter}
 									startMontage={startMontage}
 									startNegotiation={startNegotiation}
 									startMap={startMap}
+									startRegionMap={startRegionMap}
 									startCounter={startCounter}
 									updateHero={persistHero}
 									updateEncounter={updateEncounter}
 									updateMontage={updateMontage}
 									updateNegotiation={updateNegotiation}
 									updateMap={updateMap}
+									updateRegionMap={updateRegionMap}
 									updateCounter={updateCounter}
 									finishSessionElement={finishSessionElement}
 									importSession={importSession}
@@ -284,13 +301,27 @@ export const AppRoutes = (props: Props) => {
 						/>
 						<Route
 							path='player'
+							element={<Navigate to='/session/second-screen' replace={true} />}
+						/>
+						<Route
+							path='second-screen'
 							element={
-								<SessionPlayerPage
+								<SessionSecondScreenPage
 									sourcebooks={directorSourcebooks}
 									params={footerParams}
 								/>
 							}
 						/>
+						<Route path='join'>
+							<Route
+								index={true}
+								element={<SessionJoinPage sourcebooks={directorSourcebooks} params={footerParams} />}
+							/>
+							<Route
+								path=':code'
+								element={<SessionJoinPage sourcebooks={directorSourcebooks} params={footerParams} />}
+							/>
+						</Route>
 					</Route>
 					<Route
 						path='oauth-redirect'
@@ -321,6 +352,10 @@ export const AppRoutes = (props: Props) => {
 					<Route
 						path='clocktower'
 						element={<ClocktowerPage params={footerParams} />}
+					/>
+					<Route
+						path='help/:topicID?'
+						element={<HelpPage params={footerParams} />}
 					/>
 				</Route>
 				<Route

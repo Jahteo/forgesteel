@@ -1,0 +1,290 @@
+.encounter-difficulty-bar {
+	--diff-trivial: #9a9a9a;
+	--diff-easy: #3f9c5a;
+	--diff-standard: #d4a017;
+	--diff-hard: #d0453b;
+	--diff-extreme: #8e5bd6;
+
+	flex: 0 0 auto;
+	border: 1px solid var(--fs-border-strong);
+	border-radius: 10px;
+	background-color: var(--fs-surface);
+	color: var(--fs-text);
+	padding: 10px 12px;
+	margin-bottom: 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+
+	.difficulty-summary {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 10px;
+
+		.difficulty-name {
+			font-size: 20px;
+			font-weight: 700;
+
+			&.empty { color: var(--fs-text-muted); font-weight: 400; font-size: 16px; height: unset; opacity: unset; }
+			&.trivial { color: var(--diff-trivial); }
+			&.easy { color: var(--diff-easy); }
+			&.standard { color: var(--diff-standard); }
+			&.hard { color: var(--diff-hard); }
+			&.extreme { color: var(--diff-extreme); }
+		}
+
+		.difficulty-stats {
+			display: flex;
+			gap: 14px;
+
+			.stat {
+				display: flex;
+				align-items: baseline;
+				gap: 4px;
+
+				.stat-value { font-size: 18px; font-weight: 700; color: var(--fs-text-strong); }
+				.stat-label { font-size: 12px; color: var(--fs-text-muted); }
+			}
+		}
+	}
+
+	.difficulty-track {
+		position: relative;
+		height: 12px;
+		margin-top: 4px;
+
+		.band {
+			position: absolute;
+			top: 2px;
+			height: 8px;
+			opacity: 0.35;
+			border-right: 2px solid var(--fs-surface);
+			// The bands move with the marker when the track rescales, so the gauge changes as one piece
+			// When an objective shifts the scale, the colours change one band after another, so they're seen to move along
+			transition: left 0.2s, width 0.2s, opacity 0.2s, background-color 0.3s calc(var(--band-order, 0) * 70ms);
+
+			&.trivial { border-radius: 4px 0 0 4px; }
+			&.extreme { border-radius: 0 4px 4px 0; border-right: none; }
+			&.as-trivial { background-color: var(--diff-trivial); }
+			&.as-easy { background-color: var(--diff-easy); }
+			&.as-standard { background-color: var(--diff-standard); }
+			&.as-hard { background-color: var(--diff-hard); }
+			&.as-extreme { background-color: var(--diff-extreme); }
+			&.current { opacity: 1; }
+		}
+
+		.marker {
+			position: absolute;
+			top: -2px;
+			width: 4px;
+			height: 16px;
+			margin-left: -2px;
+			border-radius: 2px;
+			background: var(--fs-text-strong);
+			box-shadow: 0 0 0 2px var(--fs-surface);
+			transition: left 0.2s;
+
+			// Where the marker would be with the monster being tried added: a ghost of it
+			&.tried {
+				background: transparent;
+				box-shadow: inset 0 0 0 1.5px var(--fs-text-strong), 0 0 0 2px var(--fs-surface);
+				opacity: 0.85;
+				pointer-events: none;
+			}
+		}
+
+		// The stretch it would add, from the marker to its ghost
+		.tried-span {
+			position: absolute;
+			top: 4px;
+			height: 4px;
+			border-radius: 2px;
+			background: var(--fs-text-strong);
+			opacity: 0.45;
+			pointer-events: none;
+		}
+	}
+
+	.difficulty-ticks {
+		position: relative;
+		height: 14px;
+
+		.tick {
+			position: absolute;
+			transform: translateX(-50%);
+			font-size: 11px;
+			color: var(--fs-text-muted);
+			transition: left 0.2s;
+		}
+	}
+
+	.difficulty-hint {
+		font-size: 13px;
+		color: var(--fs-text);
+
+		// Out of the way, but still there, while the hint for what's being tried shows in its place
+		&.covered {
+			position: absolute;
+			visibility: hidden;
+		}
+	}
+
+	.difficulty-hints {
+		position: relative;
+	}
+
+	.difficulty-name .difficulty-base {
+		font-size: 14px;
+		font-weight: 400;
+		color: var(--fs-text-muted);
+	}
+
+	.difficulty-party {
+		border-top: 1px solid var(--fs-border);
+		padding-top: 6px;
+		font-size: 13px;
+		color: var(--fs-text-muted);
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+
+		.party-line {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+
+			.party-source { opacity: 0.8; }
+		}
+
+		.party-heroes {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 4px;
+
+			.party-hero {
+				border: 1px solid var(--fs-border);
+				border-radius: 10px;
+				padding: 0 8px;
+				color: var(--fs-text);
+				font-size: 12px;
+
+				.party-hero-detail {
+					color: var(--fs-text-muted);
+				}
+			}
+		}
+
+		.party-note {
+			font-size: 12px;
+		}
+
+		.party-editor {
+			display: grid;
+			grid-template-columns: 1fr 1fr 1fr;
+			gap: 4px 10px;
+
+			// NumberSpin is sized for full-width forms; shrink it to sit three across
+			> :not(.party-buttons):not(.party-rescale) {
+				font-size: 12px;
+				transform-origin: top center;
+			}
+
+			.party-buttons,
+			.party-folder {
+				grid-column: 1 / -1;
+			}
+
+			.party-buttons {
+				display: flex;
+				justify-content: flex-end;
+				gap: 6px;
+			}
+		}
+	}
+}
+
+// Crossing into another band of difficulty: the new name stamps in, and the hint that goes with it fades in.
+// A flourish, so it needs the Motion option at full.
+:root[data-motion='full'] .encounter-difficulty-bar {
+	.difficulty-name.changed:not(.empty) {
+		transform-origin: left center;
+		animation: difficulty-stamp 250ms ease-out both;
+	}
+
+	.difficulty-hint.changed {
+		animation: difficulty-hint 250ms ease-out both;
+	}
+
+	// An objective changed the name: it rolls over, up for harder and down for easier
+	.difficulty-name.changed.rolled-up:not(.empty) {
+		animation: difficulty-roll-up 380ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+	}
+
+	.difficulty-name.changed.rolled-down:not(.empty) {
+		animation: difficulty-roll-down 380ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+	}
+}
+
+@keyframes difficulty-roll-up {
+	from {
+		opacity: 0;
+		transform: perspective(200px) translateY(14px) rotateX(-80deg);
+	}
+}
+
+@keyframes difficulty-roll-down {
+	from {
+		opacity: 0;
+		transform: perspective(200px) translateY(-14px) rotateX(80deg);
+	}
+}
+
+@keyframes difficulty-stamp {
+	from {
+		opacity: 0.3;
+		transform: scale(1.3);
+	}
+}
+
+@keyframes difficulty-hint {
+	from {
+		opacity: 0;
+	}
+}
+
+:root[data-motion='off'] .encounter-difficulty-bar {
+	.band,
+	.tick,
+	.marker {
+		transition: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.encounter-difficulty-bar {
+		.band,
+		.tick,
+		.marker {
+			transition: none;
+		}
+
+		.difficulty-name.changed,
+		.difficulty-hint.changed {
+			animation: none !important;
+		}
+	}
+}
+
+.encounter-difficulty-bar .party-editor > .party-rescale {
+	grid-column: 1 / -1;
+	font-size: inherit;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+	width: 100%;
+	padding: 8px 10px;
+	border-radius: 6px;
+	background-color: var(--fs-accent-wash);
+}

@@ -1,11 +1,16 @@
 @use '../../pages/classic-sheet/common.scss';
+@use '../../../style/ability-colors';
 
 .power-roll-panel {
 	position: relative;
 	margin: 10px 0;
 	border: 1px solid var(--fs-border);
+	border-top-color: var(--fs-sunken-edge-top);
+	border-bottom-color: var(--fs-sunken-edge-bottom);
 	border-radius: 5px;
-	background-color: rgb(240, 240, 240);
+	background-color: var(--fs-surface-sunken);
+	box-shadow: var(--fs-sunken-shadow);
+	color: var(--fs-text);
 	padding: 10px;
 
 	.power-roll-row {
@@ -17,21 +22,43 @@
 			background-color 0.2s ease-in-out,
 			font-weight 0.2s ease-in-out;
 
+		// The rolled tier: a band in the ability's action colour (the accent outside an ability
+		// card) that fades to the right, square on the left so its edge is a straight line
 		&.highlight-row {
 			font-weight: 600;
-			background-color: rgba(64, 150, 255, 0.18);
-			box-shadow: inset 2px 0 0 var(--fs-accent);
+			border-radius: 0 5px 5px 0;
+			background: linear-gradient(90deg, color-mix(in srgb, var(--ability-color, var(--fs-accent)) 32%, transparent), transparent);
+			box-shadow: inset 3px 0 0 var(--ability-color, var(--fs-accent));
+		}
+
+		// A critical hit: the same band, in gold
+		&.highlight-row.critical {
+			background: linear-gradient(90deg, color-mix(in srgb, ability-colors.$signature-gold 45%, transparent), transparent);
+			box-shadow: inset 3px 0 0 ability-colors.$signature-gold;
 		}
 
 		&.power-roll-header {
-			height: 30px;
+			min-height: 30px;
 			display: flex;
 			align-items: center;
-			justify-content: space-between;
+			gap: 10px;
 			font-weight: 600;
 			padding-bottom: 10px;
 			border-bottom: 1px solid var(--fs-border);
 			border-radius: 0;
+
+			.power-roll-title {
+				flex: 1 1 auto;
+			}
+
+
+			.power-roll-characteristic {
+				font-size: 10px;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				text-align: right;
+				color: var(--fs-text-muted);
+			}
 		}
 
 		&.power-roll-footer {
@@ -45,6 +72,8 @@
 			font-size: 22px;
 			flex: 0 0 35px;
 			height: 23px;
+			// Clear of the highlighted row's coloured edge
+			margin-left: 5px;
 		}
 
 		.effect {
@@ -68,9 +97,87 @@
 	}
 }
 
-html[data-theme="dark"] {
-	.power-roll-panel {
-		background-color: rgb(30, 30, 30);
-		color: rgba(255, 255, 255, 0.88);
+// The rolled tier lights up as the result lands: at full its band sweeps in from the left with a flash, at subtle it fades in.
+// Only a row that has just been lit does this ('lit'), not one that was already lit when the card was shown
+:root[data-motion='full'] .power-roll-row.highlight-row.lit {
+	animation: power-roll-tier-lit 500ms ease-out both;
+}
+
+:root[data-motion='subtle'] .power-roll-row.highlight-row.lit {
+	animation: power-roll-tier-in 250ms ease-out both;
+}
+
+@keyframes power-roll-tier-in {
+	from {
+		background: transparent;
+		box-shadow: inset 0 0 0 var(--ability-color, var(--fs-accent));
+	}
+}
+
+@keyframes power-roll-tier-lit {
+	0% {
+		clip-path: inset(0 100% 0 0);
+		filter: brightness(1.6) saturate(1.4);
+	}
+
+	45% {
+		clip-path: inset(0 0 0 0);
+		filter: brightness(1.6) saturate(1.4);
+	}
+
+	100% {
+		clip-path: inset(0 0 0 0);
+		filter: none;
+	}
+}
+
+// Tier 3 arrives more brightly than the others, and a critical hit more so
+:root[data-motion='full'] .power-roll-row.highlight-row.lit.top {
+	animation: power-roll-tier-lit-top 750ms ease-out both;
+}
+
+:root[data-motion='full'] .power-roll-row.highlight-row.lit.critical {
+	animation: power-roll-tier-lit-critical 950ms ease-out both;
+}
+
+@keyframes power-roll-tier-lit-top {
+	0% {
+		clip-path: inset(0 100% 0 0);
+		filter: brightness(2.1) saturate(1.7);
+	}
+
+	35% {
+		clip-path: inset(0 0 0 0);
+		filter: brightness(2.1) saturate(1.7);
+	}
+
+	100% {
+		clip-path: inset(0 0 0 0);
+		filter: none;
+	}
+}
+
+@keyframes power-roll-tier-lit-critical {
+	0% {
+		clip-path: inset(0 100% 0 0);
+		filter: brightness(2.3) saturate(2);
+	}
+
+	30% {
+		clip-path: inset(0 0 0 0);
+		filter: brightness(2.3) saturate(2);
+	}
+
+	55% {
+		filter: brightness(1.2) saturate(1.2);
+	}
+
+	70% {
+		filter: brightness(1.7) saturate(1.6);
+	}
+
+	100% {
+		clip-path: inset(0 0 0 0);
+		filter: none;
 	}
 }

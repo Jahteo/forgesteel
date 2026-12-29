@@ -1543,7 +1543,7 @@ Similarly, the dazed condition limits a creature to using only one of a move, ma
 
 **Shared Skills.** Your servitor has any skill that you have, and vice versa. No matter what skills they possess, your servitor can’t take any action that is not allowed by their design.
 
-**Kit.** You can use and gain the benefits of a kit. See Chapter 6: Kits for more information. (*Quick Build: Pugulist*.) When your servitor deals damage with an action that doesn’t have a power roll, the damage bonus from the kit is not added to that damage.
+**Kit.** You can use and gain the benefits of a kit. See Chapter 6: Kits for more information. (*Quick Build: Pugilist*.) When your servitor deals damage with an action that doesn’t have a power roll, the damage bonus from the kit is not added to that damage.
 
 **Shared Perks and Titles.** If you gain a benefit by earning a perk or a title, your servitor gains the same benefit. Your servitor can only use benefits that are logically usable by a construct: for instance, a construct can’t die and therefore can’t benefit from the Doomed perk.
 
@@ -4342,6 +4342,7 @@ export const communityPrerelease: Sourcebook = {
 	perks: [],
 	projects: [],
 	subclasses: [],
+	regionMaps: [],
 	tacticalMaps: [],
 	terrain: [],
 	titles: [],
@@ -4398,6 +4399,7 @@ export const community: Sourcebook = {
 	],
 	projects: [],
 	subclasses: [],
+	regionMaps: [],
 	tacticalMaps: [],
 	terrain: [],
 	titles: [],

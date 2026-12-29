@@ -1,10 +1,12 @@
 import { Ability, AbilityDistance } from '@/models/ability';
 import { AbilityDistanceType } from '@/enums/ability-distance-type';
 import { AbilityKeyword } from '@/enums/ability-keyword';
+import { AbilityUsage } from '@/enums/ability-usage';
 import { Characteristic } from '@/enums/characteristic';
 import { Collections } from '@/utils/collections';
 import { ConditionType } from '@/enums/condition-type';
 import { CreatureLogic } from '@/logic/creature-logic';
+import { DamageType } from '@/enums/damage-type';
 import { FeatureType } from '@/enums/feature-type';
 import { FormatLogic } from '@/logic/format-logic';
 import { Hero } from '@/models/hero';
@@ -119,6 +121,33 @@ export class AbilityLogic {
 		return keywords;
 	};
 
+	/**
+	 * A short lowercase word for the kind of action an ability is, used to pick its colour
+	 * (main, maneuver, trigger, move, villain, champion, perform); empty for no action.
+	 */
+	static getUsageMonogram = (ability: Ability, hero?: Hero) => {
+		if (AbilityLogic.getKeywords(ability, hero).includes(AbilityKeyword.Performance)) {
+			return 'perform';
+		}
+
+		switch (ability.type.usage) {
+			case AbilityUsage.MainAction:
+				return 'main';
+			case AbilityUsage.Maneuver:
+				return 'maneuver';
+			case AbilityUsage.Trigger:
+				return 'trigger';
+			case AbilityUsage.Move:
+				return 'move';
+			case AbilityUsage.VillainAction:
+				return 'villain';
+			case AbilityUsage.ChampionAction:
+				return 'champion';
+		}
+
+		return '';
+	};
+
 	static getDistance = (distance: AbilityDistance, ability?: Ability, hero?: Hero) => {
 		if (distance.type === AbilityDistanceType.Self) {
 			if (distance.qualifier) {
@@ -192,6 +221,14 @@ export class AbilityLogic {
 		}
 	};
 
+	/**
+	 * Whether using this ability takes the creature's triggered action for the round:
+	 * a triggered action does, but a free triggered action costs nothing.
+	 */
+	static usesReaction = (ability: Ability) => {
+		return (ability.type.usage === AbilityUsage.Trigger) && !ability.type.free;
+	};
+
 	static usesDamage = (ability: Ability) => {
 		return ability.sections
 			.filter(s => s.type === 'roll')
@@ -201,7 +238,8 @@ export class AbilityLogic {
 
 	static usesPotency = (powerRoll: PowerRoll) => {
 		const match = (tier: string) => {
-			return /(<|>|=)\s*(weak|average|avg|strong)/.test(tier);
+			// As it's written in an ability ('M < [weak]'), or without the brackets
+			return /(<|>|=)\s*[[({]?(weak|average|avg|strong)/i.test(tier);
 		};
 
 		return [ powerRoll.tier1, powerRoll.tier2, powerRoll.tier3 ].some(tier => match(tier));
@@ -398,14 +436,28 @@ export class AbilityLogic {
 					}
 				}
 
+				// Untyped feature bonuses add to the primary damage; typed ones (eg +1 psychic damage) are handled below
 				const dmgFeatures = HeroLogic.getFeatureDamageBonuses(hero, ability, distance);
-				bonus += Collections.sum(dmgFeatures, x => x.value);
+				const typedFeatures = dmgFeatures.filter(x => !!x.type && (x.type !== DamageType.Damage));
+				bonus += Collections.sum(dmgFeatures.filter(x => !typedFeatures.includes(x)), x => x.value);
 				bonus += HeroLogic.getRolledDamageBonus(hero);
 
 				// The section may list several separate amounts of damage (eg '3 acid damage, 3 lightning damage');
 				// the bonus only applies to the first (primary) one
 				const parts = AbilityLogic.getDamageParts(section).map(part => ({ ...parseDamageTokens(part.text), separator: part.separator }));
 				parts[0].total += bonus;
+
+				// A typed bonus adds to an amount that already deals only that type of damage; otherwise it's listed separately
+				typedFeatures.forEach(feature => {
+					const type = feature.type.toLowerCase();
+					const target = parts.find(p => (p.types.length === 1) && (p.types[0] === type));
+					if (target) {
+						target.total += feature.value;
+					} else {
+						parts[parts.length - 1].separator = ', ';
+						parts.push({ total: feature.value, dice: [], types: [ type ], separator: '' });
+					}
+				});
 
 				for (let m = n + 1; m < sections.length; m++) {
 					if (AbilityLogic.isDamageSection(sections[m])) {
@@ -534,6 +586,31 @@ export class AbilityLogic {
 		} else {
 			return AbilityLogic.getTierEffect(value, tier, ability, distance, creature);
 		}
+	};
+
+	/**
+	 * A tier's effect, once it's been worked out for a hero (see getTierEffect), with surges spent on it:
+	 * extra damage is added to the damage it deals, and its potencies are raised.
+	 */
+	static addSurges = (text: string, damage: number, potency: number) => {
+		if (damage > 0) {
+			// The first damage it deals: '5 damage', '5 fire damage', '5 fire or lightning damage', '5 cold, fire, or sonic damage', '1d6 + 5 damage';
+			// a die alone ('1d6 damage') has it added on. Damage that whoever uses it takes themself ('you take 3 damage') isn't what it deals
+			const types = Object.values(DamageType).filter(t => t !== DamageType.Damage).join('|');
+			const regex = new RegExp(`(\\d*d\\d+|-?\\d+)(\\s+(?:(?:${types}),?\\s+(?:(?:or|and)\\s+)?)*(?:damage|dmg)\\b)`, 'gi');
+			let done = false;
+			text = text.replace(regex, (match: string, value: string, rest: string, offset: number, whole: string) => {
+				if (done || /\btakes?\s+$/i.test(whole.substring(0, offset))) {
+					return match;
+				}
+				done = true;
+				return /d/i.test(value) ? `${value} + ${damage}${rest}` : `${Number(value) + damage}${rest}`;
+			});
+		}
+		if (potency > 0) {
+			text = text.replace(/([MARIP]\s*<\s*)(-?\d+)/gi, (_match: string, start: string, value: string) => `${start}${Number(value) + potency}`);
+		}
+		return text;
 	};
 
 	static getTextEffect = (text: string, hero: Hero | undefined) => {

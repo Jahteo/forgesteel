@@ -3,8 +3,11 @@ import { MonsterLabel, TerrainLabel } from '@/components/panels/monster-label/mo
 import { Terrain, TerrainSection } from '@/models/terrain';
 import { AbilityPanel } from '@/components/panels/elements/ability-panel/ability-panel';
 import { AbilityUsage } from '@/enums/ability-usage';
+import { Adventure } from '@/models/adventure';
+import { AdventureDocument } from '@/components/panels/adventure-document/adventure-document';
 import { Ancestry } from '@/models/ancestry';
 import { AncestryLogic } from '@/logic/ancestry-logic';
+import { CaptainLogic } from '@/logic/captain-logic';
 import { Career } from '@/models/career';
 import { Characteristic } from '@/enums/characteristic';
 import { Complication } from '@/models/complication';
@@ -52,6 +55,14 @@ interface Props {
 export const PrintSheet = (props: Props) => {
 	let content = null;
 	switch (props.type) {
+		case 'adventure':
+			content = (
+				<AdventureDocument
+					adventure={props.element as Adventure}
+					sourcebooks={props.sourcebooks}
+				/>
+			);
+			break;
 		case 'ancestry':
 			content = (
 				<AncestrySheet
@@ -448,22 +459,22 @@ const KitSheet = (props: KitProps) => {
 			<Markdown text={props.kit.description} />
 			{props.kit.armor.length > 0 ? <Field label='Armor' value={props.kit.armor.join(', ')} /> : null}
 			{props.kit.weapon.length > 0 ? <Field label='Weapon' value={props.kit.weapon.join(', ')} /> : null}
-			{props.kit.stamina > 0 ? <Field label='Stamina' value={`+${props.kit.stamina}`} /> : null}
-			{props.kit.speed > 0 ? <Field label='Speed' value={`+${props.kit.speed}`} /> : null}
-			{props.kit.stability > 0 ? <Field label='Stability' value={`+${props.kit.stability}`} /> : null}
+			{props.kit.stamina !== 0 ? <Field label='Stamina' value={FormatLogic.getSigned(props.kit.stamina)} /> : null}
+			{props.kit.speed !== 0 ? <Field label='Speed' value={FormatLogic.getSigned(props.kit.speed)} /> : null}
+			{props.kit.stability !== 0 ? <Field label='Stability' value={FormatLogic.getSigned(props.kit.stability)} /> : null}
 			{
 				props.kit.meleeDamage ?
-					<Field label='Melee Damage' value={`+${props.kit.meleeDamage.tier1} / +${props.kit.meleeDamage.tier2} / +${props.kit.meleeDamage.tier3}`} />
+					<Field label='Melee Damage' value={FormatLogic.getKitDamageBonus(props.kit.meleeDamage)} />
 					: null
 			}
 			{
 				props.kit.rangedDamage ?
-					<Field label='Ranged Damage' value={`+${props.kit.rangedDamage.tier1} / +${props.kit.rangedDamage.tier2} / +${props.kit.rangedDamage.tier3}`} />
+					<Field label='Ranged Damage' value={FormatLogic.getKitDamageBonus(props.kit.rangedDamage)} />
 					: null
 			}
 			{props.kit.meleeDistance > 0 ? <Field label='Melee Distance' value={`+${props.kit.meleeDistance}`} /> : null}
 			{props.kit.rangedDistance > 0 ? <Field label='Ranged Distance' value={`+${props.kit.rangedDistance}`} /> : null}
-			{props.kit.disengage > 0 ? <Field label='Disengage' value={`+${props.kit.disengage}`} /> : null}
+			{props.kit.disengage !== 0 ? <Field label='Disengage' value={FormatLogic.getSigned(props.kit.disengage)} /> : null}
 			{
 				props.kit.features.map(f => (
 					<FeaturePanel key={f.id} feature={f} sourcebooks={props.sourcebooks} mode={PanelMode.Full} />
@@ -640,7 +651,7 @@ const MonsterSheet = (props: MonsterProps) => {
 			}
 			{
 				props.monster.withCaptain ?
-					<Field label='With Captain' value={props.monster.withCaptain} />
+					<Field label='With Captain' value={CaptainLogic.format(props.monster.withCaptain)} />
 					: null
 			}
 			{features.map(f => <Field key={f.id} label={f.name} value={<Markdown text={f.description} useSpan={true} />} />)}

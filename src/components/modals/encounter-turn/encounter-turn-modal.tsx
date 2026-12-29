@@ -1,26 +1,30 @@
-import { Button, Divider, Flex, Space } from 'antd';
+import { Alert, Button, Divider, Flex, Space } from 'antd';
 import { ConditionEndType, ConditionType } from '@/enums/condition-type';
 import { Encounter, EncounterGroup } from '@/models/encounter';
 import { HeroInfo, MonsterInfo } from '@/components/panels/token/token';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Condition } from '@/models/condition';
 import { ConditionLogic } from '@/logic/condition-logic';
-import { DiceTray } from '@/components/panels/dice-tray/dice-tray';
+import { DiceThrow } from '@/components/panels/dice-stage/dice-throw';
 import { DieResult } from '@/models/die-result';
 import { DieType } from '@/enums/die-type';
 import { EncounterLogic } from '@/logic/encounter-logic';
 import { FactionType } from '@/enums/faction-type';
+import { FailedSaves } from '@/components/panels/condition-tags/condition-tags';
 import { Field } from '@/components/controls/field/field';
 import { Format } from '@/utils/format';
+import { GroupColorDot } from '@/components/controls/group-color/group-color';
 import { HeaderText } from '@/components/controls/header-text/header-text';
 import { Hero } from '@/models/hero';
 import { Markdown } from '@/components/controls/markdown/markdown';
 import { Modal } from '@/components/modals/modal/modal';
 import { MonsterOrganizationType } from '@/enums/monster-organization-type';
+import { PlayerHostContext } from '@/hooks/use-player-host';
 import { Random } from '@/utils/random';
 import { SelectablePanel } from '@/components/controls/selectable-panel/selectable-panel';
 import { Utils } from '@/utils/utils';
+import { useChangeCount } from '@/hooks/use-change-count';
 import { useOptions } from '@/contexts/data-context';
-import { useState } from 'react';
 
 import './encounter-turn-modal.scss';
 
@@ -32,6 +36,22 @@ interface Props {
 
 export const EncounterTurnModal = (props: Props) => {
 	const [ encounter, setEncounter ] = useState<Encounter>(Utils.copy(props.encounter));
+	// Hosting players: the director can ask them to roll initiative
+	const host = useContext(PlayerHostContext);
+	const canAskForInitiative = !!host && !!host.code && (host.players.length > 0);
+	// Initiative has just been won, here or by a player's roll: whoever could start the fight lights up
+	const initiativeChanges = useChangeCount(encounter.initiative);
+	const [ askedForInitiative, setAskedForInitiative ] = useState(false);
+	// The conditions whose save, rolled here, has been counted as failed
+	const failedSavesRef = useRef(new Set<string>());
+
+	// The encounter can change while this is open (such as when a player rolls initiative)
+	useEffect(() => {
+		if (JSON.stringify(props.encounter) !== JSON.stringify(encounter)) {
+			setEncounter(Utils.copy(props.encounter));
+		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ props.encounter ]);
 
 	const getConditions = (id: string, name: string, conditions: Condition[]) => {
 		const removeCondition = (conditionID: string) => {
@@ -72,6 +92,19 @@ export const EncounterTurnModal = (props: Props) => {
 											label='Save Ends'
 											text1to5='With this roll, typically the condition would **persist**.'
 											text6to0='With this roll, typically the condition would **end**.'
+											onRoll={value => {
+												// A failed save shows on the condition's tag in the list. With dice on the table it can be rolled again:
+												// it's the roll that stands that counts, and it counts once
+												const failed = value <= 5;
+												const counted = failedSavesRef.current.has(c.id);
+												if (failed && !counted) {
+													failedSavesRef.current.add(c.id);
+													FailedSaves.add(c.id);
+												} else if (!failed && counted) {
+													failedSavesRef.current.delete(c.id);
+													FailedSaves.remove(c.id);
+												}
+											}}
 										/>
 										: null
 								}
@@ -92,9 +125,13 @@ export const EncounterTurnModal = (props: Props) => {
 			const copy = Utils.copy(encounter);
 
 			copy.malice += EncounterLogic.getMaliceGained(copy);
-			copy.round += 1;
-			copy.groups.forEach(g => g.encounterState = (g.id === combatantID) ? 'current' : 'ready');
-			copy.heroes.forEach(h => h.state.encounterState = (h.id === combatantID) ? 'current' : 'ready');
+			// Which also starts the heroes' fight (in round 1), or frees up their per-round gains
+			EncounterLogic.setRound(copy, copy.round + 1);
+			copy.groups.forEach(g => g.encounterState = 'ready');
+			copy.heroes.forEach(h => h.state.encounterState = 'ready');
+			if (combatantID) {
+				EncounterLogic.startTurn(copy, combatantID);
+			}
 			copy.additionalTurnsTaken = [];
 
 			setEncounter(copy);
@@ -137,12 +174,7 @@ export const EncounterTurnModal = (props: Props) => {
 			copy.heroes
 				.filter(h => h.id === currentID)
 				.forEach(h => h.state.encounterState = 'finished');
-			copy.groups
-				.filter(g => g.id === nextID)
-				.forEach(g => g.encounterState = 'current');
-			copy.heroes
-				.filter(h => h.id === nextID)
-				.forEach(h => h.state.encounterState = 'current');
+			EncounterLogic.startTurn(copy, nextID);
 
 			setEncounter(copy);
 			props.updateEncounter(copy);
@@ -177,7 +209,7 @@ export const EncounterTurnModal = (props: Props) => {
 			return (
 				<SelectablePanel key={group.id} onSelect={onClick}>
 					<HeaderText tags={group.faction === FactionType.Ally ? [ 'Ally' ] : []} style={{ marginTop: '0' }}>
-						{group.name ? group.name : `Group ${encounter.groups.indexOf(group) + 1}`}
+						<GroupColorDot color={group.color} />{group.name ? group.name : `Group ${encounter.groups.indexOf(group) + 1}`}
 					</HeaderText>
 					<Space orientation='vertical' style={{ width: '100%' }}>
 						{
@@ -211,8 +243,11 @@ export const EncounterTurnModal = (props: Props) => {
 			);
 		};
 
-		const activeEnemyGroups = encounter.groups.filter(g => (g.faction === FactionType.Enemy) && !EncounterLogic.isGroupDefeated(g));
-		const activeAllyGroups = encounter.groups.filter(g => (g.faction === FactionType.Ally) && !EncounterLogic.isGroupDefeated(g));
+		// Reinforcements that haven't arrived yet don't take turns
+		const inFight = encounter.groups.filter(g => !EncounterLogic.isGroupDefeated(g) && !EncounterLogic.isGroupPending(g, encounter));
+		const activeEnemyGroups = inFight.filter(g => g.faction === FactionType.Enemy);
+		const activeAllyGroups = inFight.filter(g => g.faction === FactionType.Ally);
+		const arrivingNextRound = encounter.groups.filter(g => (g.slots.length > 0) && (g.arrivesInRound === encounter.round + 1));
 		const activeHeroes = encounter.heroes.filter(h => !h.state.defeated);
 
 		if (!encounter.initiative) {
@@ -240,6 +275,24 @@ export const EncounterTurnModal = (props: Props) => {
 						text1to5='With this roll, typically the **monsters** would go first.'
 						text6to0='With this roll, typically the **heroes** would go first.'
 					/>
+					{
+						canAskForInitiative ?
+							(
+								askedForInitiative ?
+									<div className='ds-text dimmed-text'>Asked: anyone at the table can roll it in the chat, and it'll be set here.</div>
+									:
+									<Button
+										block={true}
+										onClick={() => {
+											host!.requestInitiative(encounter.id);
+											setAskedForInitiative(true);
+										}}
+									>
+										Ask the players to roll
+									</Button>
+							)
+							: null
+					}
 				</div>
 			);
 		} else {
@@ -260,18 +313,28 @@ export const EncounterTurnModal = (props: Props) => {
 				content.push(
 					<div key='start-round'>
 						<HeaderText>Round {encounter.round + 1}</HeaderText>
+						{
+							arrivingNextRound.length > 0 ?
+								<Alert
+									type='warning'
+									showIcon={true}
+									style={{ marginBottom: '10px' }}
+									title={`Reinforcements arrive this round: ${arrivingNextRound.map(g => g.name || `Group ${encounter.groups.indexOf(g) + 1}`).join(', ')}`}
+								/>
+								: null
+						}
 						<div className='ds-text'>
 							Select a {encounter.initiative === 'monsters' ? 'monster group' : 'hero or ally'} to start the round and gain <b>{EncounterLogic.getMaliceGained(encounter)} malice</b>.
 						</div>
-						<Space orientation='vertical' style={{ width: '100%' }}>
+						<Space orientation='vertical' style={{ width: '100%' }} className={(initiativeChanges > 0) && (encounter.round === 0) ? 'acts-first-list' : undefined}>
 							{
 								encounter.initiative === 'monsters' ?
-									activeEnemyGroups
+									[ ...activeEnemyGroups, ...arrivingNextRound.filter(g => g.faction === FactionType.Enemy) ]
 										.filter(g => g.encounterState === 'ready')
 										.map(g => getGroupButton(g, () => startRound(g.id)))
 									:
 									[
-										...activeAllyGroups
+										...[ ...activeAllyGroups, ...arrivingNextRound.filter(g => g.faction === FactionType.Ally) ]
 											.filter(g => g.encounterState === 'ready')
 											.map(g => getGroupButton(g, () => startRound(g.id))),
 										...activeHeroes
@@ -290,7 +353,7 @@ export const EncounterTurnModal = (props: Props) => {
 						const copy = Utils.copy(encounter);
 						const group = copy.groups.find(g => g.id === groupID);
 						if (group) {
-							group.encounterState = 'current';
+							EncounterLogic.startTurn(copy, groupID);
 							setEncounter(copy);
 							props.updateEncounter(copy);
 							props.onClose();
@@ -301,7 +364,7 @@ export const EncounterTurnModal = (props: Props) => {
 						const copy = Utils.copy(encounter);
 						const hero = copy.heroes.find(h => h.id === heroID);
 						if (hero) {
-							hero.state.encounterState = 'current';
+							EncounterLogic.startTurn(copy, heroID);
 							setEncounter(copy);
 							props.updateEncounter(copy);
 							props.onClose();
@@ -446,6 +509,8 @@ interface SimpleRollPanelProps {
 	label: string;
 	text1to5: string;
 	text6to0: string;
+	// Told what was rolled, once it's known
+	onRoll?: (value: number) => void;
 }
 
 const SimpleRollPanel = (props: SimpleRollPanelProps) => {
@@ -462,6 +527,8 @@ const SimpleRollPanel = (props: SimpleRollPanelProps) => {
 			// The result is revealed once the die comes to rest
 			setDice([ { type: DieType.D10, value: value } ]);
 			setRolling(true);
+		} else {
+			props.onRoll?.(value);
 		}
 	};
 
@@ -476,12 +543,12 @@ const SimpleRollPanel = (props: SimpleRollPanelProps) => {
 			}
 			{
 				dice ?
-					<DiceTray
+					<DiceThrow
 						dice={dice}
-						height={140}
 						onSettled={values => {
 							setRoll(values[0]);
 							setRolling(false);
+							props.onRoll?.(values[0]);
 						}}
 						onReroll={() => setRolling(true)}
 					/>

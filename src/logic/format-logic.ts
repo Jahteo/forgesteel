@@ -2,6 +2,7 @@ import { DamageModifier, Modifier } from '@/models/damage-modifier';
 import { Plot, PlotLink } from '@/models/plot';
 import { AbilityType } from '@/models/ability';
 import { AbilityUsage } from '@/enums/ability-usage';
+import { KitDamageBonus } from '@/models/kit';
 import { Size } from '@/models/size';
 import { Speed } from '@/models/speed';
 
@@ -42,6 +43,14 @@ export class FormatLogic {
 		return modes.join(', ');
 	};
 
+	static getSigned = (value: number) => {
+		return `${value >= 0 ? '+' : ''}${value}`;
+	};
+
+	static getKitDamageBonus = (bonus: KitDamageBonus) => {
+		return [ bonus.tier1, bonus.tier2, bonus.tier3 ].map(FormatLogic.getSigned).join(' / ');
+	};
+
 	static getDamageModifier = (mod: DamageModifier) => {
 		return `${mod.damageType} ${mod.type} ${FormatLogic.getModifier(mod)}`;
 	};
@@ -76,7 +85,9 @@ export class FormatLogic {
 		return sections.join(' ') || '+0';
 	};
 
-	static getPlotLinkTitle = (link: PlotLink, parentPlot: Plot) => {
+	// parentPlot is the plot holding both ends of the link: the adventure's plot for its top-level points,
+	// or the plot point they're inside
+	static getPlotLinkTitle = (link: PlotLink, parentPlot: Plot | undefined) => {
 		let plotPointName = 'Link';
 
 		if (parentPlot) {
@@ -103,7 +114,7 @@ export class FormatLogic {
 	static getConstant = (text: string) => {
 		let constant = 0;
 
-		const constantMatch = text.match(/(?<c>(?<!d)\d+(?!d|\s?(x|times)))\s*/);
+		const constantMatch = text.match(/(?<c>(?<![d\d])\d+(?![d\d]|\s?(x|×|times)))\s*/);
 		if (constantMatch && constantMatch.groups) {
 			constant = parseInt(constantMatch.groups['c']);
 		}
