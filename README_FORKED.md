@@ -11,11 +11,32 @@ After merging to `main`, the app is automatically deployed to GitHub Pages:
 
 ## Changes
 
-### Sync with upstream (andyaiken/forgesteel `main` @ `4e36b11`)
+### Sync with upstream (andyaiken/forgesteel `main` @ `89ca01e`)
 
 Keeps the fork in step with upstream. Updated by a weekly sync job, which keeps only one sync PR open at a time.
 
-**Currently synced to:** upstream `4e36b11` ("Fix scroll bug"), on 2026-12-22.
+**Currently synced to:** upstream `89ca01e` ("Add standees"), on 2026-12-29.
+
+#### 2026-12-29 round: `4e36b11..89ca01e` (18 commits)
+
+**PR:** [#19](https://github.com/jahteo/forgesteel/pull/19) — `claude/upstream-sync-2026-12-08` (same sync PR)
+
+Notable upstream changes:
+- **Dice:** new dice types, dice effects and colours (new Settings options), and a **Roll** button in the footer
+- **Motion:** animations across the hero panel, the builders and the app generally
+- **Encounters:** stamina bars on combatant rows, minion counts on squads, a count of who's ready to act, event hints, and standees
+- **Other:** special signature-ability displays, an improved monster builder, a rival damage fix, spelling and small UX fixes, and dependency updates
+
+Conflicts and how they were resolved:
+- `package.json` / `package-lock.json`: took upstream's versions (`@playwright/test` raised to `^1.66.1` to match `playwright`); kept the fork's scripts and dev dependencies; regenerated the lockfile
+- `settings-modal.tsx`: combined both sides' imports (upstream's dice colour controls, and the `SaveOutlined` icon the fork's Backup and Restore section uses)
+- Fix after the merge: upstream removed antd's `Tooltip` import from `encounter-group-panel.tsx`, which the fork's one-click ✕/✓ defeat toggles still use; restored it (the type check caught this)
+
+**Screenshots:**
+
+| | Before | After |
+|---|--------|-------|
+| Session director, encounter running | ![Before](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-29-director-before.png) | ![After](https://raw.githubusercontent.com/jahteo/forgesteel/claude/upstream-sync-2026-12-08/screenshots/upstream-sync-2026-12-29-director-after.png) |
 
 #### 2026-12-22 round: `5d7ceba..4e36b11` (10 commits)
 
