@@ -1,0 +1,1 @@
+var e=function(e){return e.NoRole=`No Role`,e.Ambusher=`Ambusher`,e.Artillery=`Artillery`,e.Brute=`Brute`,e.Controller=`Controller`,e.Defender=`Defender`,e.Harrier=`Harrier`,e.Hexer=`Hexer`,e.Mount=`Mount`,e.Support=`Support`,e}({});export{e as t};

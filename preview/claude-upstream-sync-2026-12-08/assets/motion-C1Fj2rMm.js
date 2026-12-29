@@ -1,0 +1,1 @@
+var e=()=>{if(window.matchMedia(`(prefers-reduced-motion: reduce)`).matches)return`off`;let e=document.documentElement.getAttribute(`data-motion`);return e===`off`||e===`subtle`?e:`full`};export{e as t};

@@ -1,0 +1,1 @@
+.toggle{color:var(--fs-text);cursor:pointer;border-radius:6px;justify-content:space-between;align-items:center;gap:10px;padding:5px 10px;display:flex}.toggle.disabled{opacity:.5;pointer-events:none}.toggle:hover{background-color:var(--fs-hover-fill)}

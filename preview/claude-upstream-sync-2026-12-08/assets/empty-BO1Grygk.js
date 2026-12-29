@@ -1,0 +1,1 @@
+import{tt as e}from"./hooks-Bl2LIl0k.js";var t=e(),n=e=>t.jsx(`div`,{className:`empty`,children:e.text||`None`});export{n as t};

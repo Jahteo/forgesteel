@@ -1,1 +1,0 @@
-import{Dt as e}from"./hooks-CVIyNpZ9.js";var t=e(),n=e=>(0,t.jsx)(`div`,{className:`empty`,children:e.text||`None`});export{n as t};

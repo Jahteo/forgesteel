@@ -1,0 +1,1 @@
+var e=e=>[`stone`,`marble`,`glitter`].includes(e);export{e as t};
