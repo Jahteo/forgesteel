@@ -229,6 +229,13 @@
 					color: inherit;
 				}
 			}
+
+			// New Round takes the width; the menu of encounter actions is a square at its end. Spend a Recovery is the same
+			.recovery-controls .spend-recovery,
+			.round-controls .new-round {
+				flex: 1 1 0;
+				min-width: 0;
+			}
 		}
 	}
 
@@ -272,6 +279,13 @@
 			background-color: var(--gauge-healthy);
 			color: white;
 		}
+	}
+
+	// What can be spent is tokens as well as a number: they overlap, like a stack on its side
+	.token-counter {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 	}
 
 	// Under the gauge: a section for each heroic resource, set out as the gauge sets out Stamina and Recoveries
@@ -435,6 +449,7 @@
 	.header-cell-slot {
 		container-type: inline-size;
 		min-width: 0;
+		position: relative;
 	}
 
 	.header-cell {
@@ -579,6 +594,8 @@
 
 		&.used {
 			opacity: 0.3;
+			// A gain dims as it's claimed
+			transition: opacity 0.25s;
 
 			// ... but not while it's saying what was just rolled for it
 			&:has(.rolled) {
@@ -753,3 +770,84 @@
 }
 
 // The controls that open from the vitals line
+
+// The menu at the end of New Round: one column, each action set out as the button is, with what it does at the far end
+// (the app's dropdowns are otherwise a grid of wide, unpadded cells)
+.ant-dropdown.header-panel-encounter-menu .ant-dropdown-menu {
+	display: block;
+	padding: 4px;
+
+	.ant-dropdown-menu-item {
+		padding: 6px 12px;
+	}
+
+	.encounter-action {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 24px;
+		white-space: nowrap;
+
+		.subtext {
+			font-size: 13px;
+			color: var(--fs-text-muted);
+		}
+	}
+}
+
+// What's better for a new level is picked out for a moment, only at full. It's drawn over the number, and can't be clicked
+.hero-header-panel .raised-mark {
+	display: none;
+}
+
+:root[data-motion='full'] .hero-header-panel .raised-mark {
+	display: block;
+	position: absolute;
+	inset: 0;
+	border-radius: 8px;
+	background: rgba(214, 168, 62, 0.28);
+	opacity: 0;
+	pointer-events: none;
+	animation: raised-mark 900ms ease-out calc(200ms + (var(--raised-order, 0) * 90ms)) both;
+}
+
+// ... and so is the level itself, which is in the line under the name
+:root[data-motion='full'] .hero-header-panel .hero-identity.raised {
+	animation: raised-level 1400ms ease-out 200ms both;
+}
+
+@keyframes raised-level {
+	25% {
+		color: rgb(190, 140, 30);
+	}
+}
+
+@keyframes raised-mark {
+	0%, 100% {
+		opacity: 0;
+	}
+
+	25% {
+		opacity: 1;
+	}
+}
+
+// A gain that has just been given back (by a new round, say) relights. At full they go one after another, in the order they're listed
+.hero-header-panel .gain.relit {
+	animation: gain-relit 250ms ease-out both;
+}
+
+:root[data-motion='full'] .hero-header-panel .gain.relit {
+	animation-delay: calc(var(--gain-order, 0) * 80ms);
+}
+
+:root[data-motion='off'] .hero-header-panel .gain {
+	transition: none;
+	animation: none;
+}
+
+@keyframes gain-relit {
+	from {
+		opacity: 0.3;
+	}
+}

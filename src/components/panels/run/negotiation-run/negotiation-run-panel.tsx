@@ -1,14 +1,18 @@
-import { Alert, Button, Checkbox, Divider, Flex, Progress, Space } from 'antd';
+import { Alert, Button, Checkbox, Divider, Flex, Space } from 'antd';
 import { Negotiation, NegotiationLogEntry } from '@/models/negotiation';
 import { NegotiationAction, NegotiationLogic } from '@/logic/negotiation-logic';
+import { OutcomeLadder, getInterestColor } from '@/components/panels/outcome-ladder/outcome-ladder';
 import { Expander } from '@/components/controls/expander/expander';
 import { Field } from '@/components/controls/field/field';
 import { HeaderText } from '@/components/controls/header-text/header-text';
 import { Markdown } from '@/components/controls/markdown/markdown';
 import { NumberSpin } from '@/components/controls/number-spin/number-spin';
+import { ScaleColors } from '@/utils/scale-colors';
 import { StatsRow } from '@/components/panels/stats-row/stats-row';
+import { StepTrack } from '@/components/controls/step-track/step-track';
 import { UndoButtons } from '@/components/controls/undo-buttons/undo-buttons';
 import { Utils } from '@/utils/utils';
+import { useState } from 'react';
 import { useUndoHistory } from '@/hooks/use-undo-history';
 
 import './negotiation-run-panel.scss';
@@ -35,7 +39,13 @@ export const NegotiationRunPanel = (props: Props) => {
 	const over = NegotiationLogic.isOver(negotiation);
 	const log = negotiation.argumentLog ?? [];
 
+	// The argument that's being pointed at: the tracks show what it would do.
+	// Once it's been made it isn't shown again until it's pointed at afresh, so that its effect can be seen to land
+	const [ considered, setConsidered ] = useState<NegotiationAction | null>(null);
+	const result = considered && !over ? NegotiationLogic.getResult(negotiation, considered) : null;
+
 	const act = (action: NegotiationAction, note?: string) => {
+		setConsidered(null);
 		updateNegotiation(NegotiationLogic.applyAction(negotiation, action, note));
 	};
 
@@ -60,6 +70,10 @@ export const NegotiationRunPanel = (props: Props) => {
 							disabled={over}
 							title={`Interest ${a.interest >= 0 ? '+' : ''}${a.interest}, patience ${a.patience >= 0 ? '+' : ''}${a.patience}`}
 							onClick={() => act(a, note)}
+							onMouseEnter={() => setConsidered(a)}
+							onMouseLeave={() => setConsidered(null)}
+							onFocus={() => setConsidered(a)}
+							onBlur={() => setConsidered(null)}
 						>
 							{a.label}
 						</Button>
@@ -98,17 +112,23 @@ export const NegotiationRunPanel = (props: Props) => {
 			<Markdown text={props.negotiation.description} />
 			<StatsRow>
 				<NumberSpin min={0} max={5} value={negotiation.interest} onChange={setInterest}>
-					<Field
-						orientation='vertical'
+					<StepTrack
 						label='Interest'
-						value={<Progress percent={negotiation.interest * 20} steps={5} showInfo={false} />}
+						value={negotiation.interest}
+						color={getInterestColor(negotiation.interest)}
+						mark={NegotiationLogic.getInitialInterest(negotiation)}
+						markLabel={`Started at ${NegotiationLogic.getInitialInterest(negotiation)}`}
+						ghost={result?.interest}
 					/>
 				</NumberSpin>
 				<NumberSpin min={0} max={5} value={negotiation.patience} onChange={setPatience}>
-					<Field
-						orientation='vertical'
+					<StepTrack
 						label='Patience'
-						value={<Progress percent={negotiation.patience * 20} steps={5} showInfo={false} />}
+						value={negotiation.patience}
+						color={negotiation.patience <= 1 ? ScaleColors.bad : undefined}
+						mark={NegotiationLogic.getInitialPatience(negotiation)}
+						markLabel={`Started at ${NegotiationLogic.getInitialPatience(negotiation)}`}
+						ghost={result?.patience}
 					/>
 				</NumberSpin>
 			</StatsRow>
@@ -156,12 +176,11 @@ export const NegotiationRunPanel = (props: Props) => {
 				</div>
 				<div>
 					<HeaderText>Outcomes</HeaderText>
-					<Field highlight={negotiation.interest === 5} label='5' value={<Markdown text={props.negotiation.outcomes[5] || 'Yes, and...'} useSpan={true} />} />
-					<Field highlight={negotiation.interest === 4} label='4' value={<Markdown text={props.negotiation.outcomes[4] || 'Yes'} useSpan={true} />} />
-					<Field highlight={negotiation.interest === 3} label='3' value={<Markdown text={props.negotiation.outcomes[3] || 'Yes, but...'} useSpan={true} />} />
-					<Field highlight={negotiation.interest === 2} label='2' value={<Markdown text={props.negotiation.outcomes[2] || 'No, but...'} useSpan={true} />} />
-					<Field highlight={negotiation.interest === 1} label='1' value={<Markdown text={props.negotiation.outcomes[1] || 'No'} useSpan={true} />} />
-					<Field highlight={negotiation.interest === 0} label='0' value={<Markdown text={props.negotiation.outcomes[0] || 'No, and...'} useSpan={true} />} />
+					<OutcomeLadder
+						outcomes={props.negotiation.outcomes}
+						interest={negotiation.interest}
+						start={NegotiationLogic.getInitialInterest(negotiation)}
+					/>
 				</div>
 			</div>
 			<Divider />

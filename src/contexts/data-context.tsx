@@ -1,5 +1,4 @@
-import { ActionDispatch, PropsWithChildren, createContext, useContext, useMemo, useReducer } from 'react';
-import { Analytics } from '@/utils/analytics';
+import { ActionDispatch, PropsWithChildren, createContext, useContext, useEffect, useMemo, useReducer } from 'react';
 import { Collections } from '@/utils/collections';
 import { DataService } from '@/services/data-service';
 import { ExtensionLogic } from '@/logic/extension-logic';
@@ -9,6 +8,8 @@ import { Session } from '@/models/session';
 import { Sourcebook } from '@/models/sourcebook';
 import { SourcebookLogic } from '@/logic/sourcebook-logic';
 import { Utils } from '@/utils/utils';
+import { useMotion } from '@/hooks/use-motion';
+import { useSignatureDisplay } from '@/hooks/use-signature-display';
 
 interface DataManagerDispatchers {
 	options: ActionDispatch<[ ReducerAction<Options> ]>;
@@ -165,6 +166,13 @@ export function DataManagerProvider(props: PropsWithChildren<DataManagerProps>) 
 		[ builtInSourcebooks, sourcebooks ]
 	);
 
+	useSignatureDisplay(options.signatureDisplay);
+	// Styles key off this, as does getMotion in utils/motion. It's 'off' on a device that asks for reduced motion.
+	const motion = useMotion(options.motion);
+	useEffect(() => {
+		document.documentElement.setAttribute('data-motion', motion);
+	}, [ motion ]);
+
 	const dataManager = new DataManager(dataService, {
 		options: optionsDispatch,
 		session: sessionDispatch,
@@ -191,13 +199,9 @@ export function DataManagerProvider(props: PropsWithChildren<DataManagerProps>) 
 				const hero = action.payload;
 				const copy = Utils.copy(currentHeroes);
 				if (currentHeroes.some(h => h.id === hero.id)) {
-					Analytics.logHeroEdited(hero);
-
 					const list = copy.map(h => h.id === hero.id ? hero : h);
 					newHeroes = list;
 				} else {
-					Analytics.logHeroCreated(hero);
-
 					copy.push(hero);
 					Collections.sort(copy, h => h.name);
 					newHeroes = copy;

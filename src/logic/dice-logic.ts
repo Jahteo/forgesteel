@@ -1,4 +1,4 @@
-import { Body, ContactMaterial, ConvexPolyhedron, Material, Plane, Vec3, World } from 'cannon-es';
+import { Body, ContactEquation, ContactMaterial, ConvexPolyhedron, Material, Plane, Vec3, World } from 'cannon-es';
 import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, Matrix4, Quaternion, Vector3 } from 'three';
 import { Collections } from '@/utils/collections';
 import { DieResult } from '@/models/die-result';
@@ -73,8 +73,25 @@ export interface DieTrack {
 	quaternions: Float32Array;
 }
 
+// A moment when a die hits something hard enough to notice
+export interface DieBounce {
+	// Seconds into the throw
+	time: number;
+	// Which die it is, by its place in the throw. When two dice hit each other it's the first of them: there's one bounce, not two
+	die: number;
+	against: 'table' | 'wall' | 'die';
+	// Where they touched
+	x: number;
+	y: number;
+	z: number;
+	// How fast they came together
+	speed: number;
+}
+
 export interface DiceSimulation {
 	tracks: DieTrack[];
+	// In the order they happen
+	bounces: DieBounce[];
 	frameCount: number;
 	// Seconds
 	duration: number;
@@ -90,6 +107,10 @@ const CEILING = 4;
 // a rerolled die has less far to go than a thrown one
 const SETTLE_AFTER = 1.6;
 const SETTLE_AFTER_HOP = 0.9;
+
+// A die that touches down more gently than this isn't bouncing, and one that hits the same thing twice within this long only does it once
+const MIN_BOUNCE_SPEED = 1.5;
+const MIN_BOUNCE_GAP = 0.05;
 
 const GROUP_DICE = 1;
 const GROUP_TRAY = 2;
@@ -313,7 +334,8 @@ const getSymmetry = (from: DieFace, corner: number, to: DieFace) => {
 	return new Quaternion().setFromRotationMatrix(rotation);
 };
 
-const createWorld = (bounds: TrayBounds) => {
+// With `openSided`, every wall starts out as the near wall does: a die passes through it until it's inside, so dice can be thrown in from anywhere
+const createWorld = (bounds: TrayBounds, openSided = false) => {
 	const world = new World({ gravity: new Vec3(0, -GRAVITY, 0) });
 
 	const tableMaterial = new Material('table');
@@ -332,9 +354,10 @@ const createWorld = (bounds: TrayBounds) => {
 
 	addPlane(tableMaterial, GROUP_TRAY, new Vec3(0, 0, 0), -Math.PI / 2, 0);
 	addPlane(wallMaterial, GROUP_TRAY, new Vec3(0, CEILING, 0), Math.PI / 2, 0);
-	addPlane(wallMaterial, GROUP_TRAY, new Vec3(bounds.minX, 0, 0), 0, Math.PI / 2);
-	addPlane(wallMaterial, GROUP_TRAY, new Vec3(bounds.maxX, 0, 0), 0, -Math.PI / 2);
-	addPlane(wallMaterial, GROUP_TRAY, new Vec3(0, 0, bounds.minZ), 0, 0);
+	const sides = openSided ? GROUP_NEAR_WALL : GROUP_TRAY;
+	addPlane(wallMaterial, sides, new Vec3(bounds.minX, 0, 0), 0, Math.PI / 2);
+	addPlane(wallMaterial, sides, new Vec3(bounds.maxX, 0, 0), 0, -Math.PI / 2);
+	addPlane(wallMaterial, sides, new Vec3(0, 0, bounds.minZ), 0, 0);
 	addPlane(wallMaterial, GROUP_NEAR_WALL, new Vec3(0, 0, bounds.maxZ), 0, Math.PI);
 
 	return { world: world, diceMaterial: diceMaterial };
@@ -396,7 +419,14 @@ const getRelabel = (definition: DieDefinition, quaternion: Quaternion, value: nu
 
 // Steps the world until all the moving dice have come to rest, recording how they move.
 // Returns null if a die escapes from the tray or they don't settle in time.
-const record = (world: World, moving: { body: Body, definition: DieDefinition }[], bounds: TrayBounds, settleAfter: number) => {
+// How far outside the tray a point is (0 if it's inside)
+const getDistanceOutside = (x: number, z: number, bounds: TrayBounds) => {
+	return Math.max(bounds.minX - x, x - bounds.maxX, bounds.minZ - z, z - bounds.maxZ, 0);
+};
+
+// With `openSided`, the dice may start anywhere outside the tray (see createWorld)
+const record = (world: World, moving: { body: Body, definition: DieDefinition }[], bounds: TrayBounds, settleAfter: number, openSided = false) => {
+	const startedOutside = moving.map(({ body }) => getDistanceOutside(body.position.x, body.position.z, bounds));
 	const maxFrames = Math.ceil(MAX_DURATION / STEP);
 	const positions = moving.map(() => new Float32Array(maxFrames * 3));
 	const quaternions = moving.map(() => new Float32Array(maxFrames * 4));
@@ -407,9 +437,36 @@ const record = (world: World, moving: { body: Body, definition: DieDefinition }[
 		quaternions[n].set([ body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w ], frame * 4);
 	});
 
+	const bounces: DieBounce[] = [];
+	let frameCount = 1;
+	const onCollide = (n: number, event: { body: Body, contact: ContactEquation }) => {
+		const other = moving.findIndex(m => m.body === event.body);
+		// Each of two dice that hit each other is told about it; and the ceiling is only there to keep the dice in, so nothing is heard or seen of it
+		if (((other !== -1) && (other < n)) || ((event.body.material?.name === 'wall') && (event.body.position.y > 0))) {
+			return;
+		}
+
+		const speed = Math.abs(event.contact.getImpactVelocityAlongNormal());
+		if (speed < MIN_BOUNCE_SPEED) {
+			return;
+		}
+
+		const against = (event.body.material?.name === 'table') ? 'table' : (event.body.material?.name === 'wall') ? 'wall' : 'die';
+		const point = event.contact.bi.position.vadd(event.contact.ri);
+		const bounce: DieBounce = { time: frameCount * STEP, die: n, against: against, x: point.x, y: Math.max(point.y, 0), z: point.z, speed: speed };
+
+		// Several corners can land at once, or nearly: that's one bounce, as hard as the hardest of them
+		const recent = bounces.findIndex(b => (b.die === n) && (b.against === against) && ((bounce.time - b.time) < MIN_BOUNCE_GAP));
+		if (recent === -1) {
+			bounces.push(bounce);
+		} else {
+			bounces[recent].speed = Math.max(bounces[recent].speed, speed);
+		}
+	};
+	moving.forEach(({ body }, n) => body.addEventListener('collide', (event: { body: Body, contact: ContactEquation }) => onCollide(n, event)));
+
 	// The first frame is where the dice start
 	capture(0);
-	let frameCount = 1;
 	while (frameCount < maxFrames) {
 		const damping = Math.min(0.9, 0.1 + (Math.max(0, (frameCount * STEP) - settleAfter) * 0.6));
 		moving.forEach(({ body }) => {
@@ -423,11 +480,21 @@ const record = (world: World, moving: { body: Body, definition: DieDefinition }[
 
 		let escaped = false;
 		moving.forEach(({ body, definition }, n) => {
-			if (((body.collisionFilterMask & GROUP_NEAR_WALL) === 0) && (body.position.z < bounds.maxZ - (definition.radius / 2))) {
-				body.collisionFilterMask |= GROUP_NEAR_WALL;
+			const p = body.position;
+			if ((body.collisionFilterMask & GROUP_NEAR_WALL) === 0) {
+				// Once a die is clear of the walls it came in through, they hold it in
+				const r = definition.radius;
+				const inside = openSided ?
+					(p.x > bounds.minX + r) && (p.x < bounds.maxX - r) && (p.z > bounds.minZ + r) && (p.z < bounds.maxZ - r)
+					:
+					p.z < bounds.maxZ - (r / 2);
+				if (inside) {
+					body.collisionFilterMask |= GROUP_NEAR_WALL;
+				}
 			}
 
-			if ((body.position.z > bounds.maxZ + 5) || (body.position.y < -1)) {
+			const wentAway = openSided ? getDistanceOutside(p.x, p.z, bounds) > startedOutside[n] + 4 : p.z > bounds.maxZ + 5;
+			if (wentAway || (p.y < -1)) {
 				escaped = true;
 			}
 
@@ -443,6 +510,7 @@ const record = (world: World, moving: { body: Body, definition: DieDefinition }[
 			return {
 				positions: positions.map(p => p.slice(0, frameCount * 3)),
 				quaternions: quaternions.map(q => q.slice(0, frameCount * 4)),
+				bounces: bounces,
 				frameCount: frameCount
 			};
 		}
@@ -452,9 +520,25 @@ const record = (world: World, moving: { body: Body, definition: DieDefinition }[
 };
 
 // Runs one throw; returns null if it didn't end cleanly (a die left cocked, stacked or out of the tray)
-const simulateThrow = (dice: DieResult[], bounds: TrayBounds, rng: () => number): DiceSimulation | null => {
+// With `from`, the dice are thrown from that point on the table (inside the tray or out of it) into the tray; otherwise from the viewer's side
+const simulateThrow = (dice: DieResult[], bounds: TrayBounds, rng: () => number, from?: { x: number, z: number }): DiceSimulation | null => {
 	const rand = (min: number, max: number) => min + (rng() * (max - min));
-	const { world, diceMaterial } = createWorld(bounds);
+	const { world, diceMaterial } = createWorld(bounds, !!from);
+
+	const centreZ = (bounds.minZ + bounds.maxZ) / 2;
+	const tableDepth = bounds.maxZ - bounds.minZ;
+
+	// Thrown from a point, they're aimed across the tray: at a spot on the far side of its middle from where they start
+	const aimAt = (start: { x: number, z: number }) => {
+		const centre = (bounds.minX + bounds.maxX) / 2;
+		const span = bounds.maxX - bounds.minX;
+		const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+		return {
+			x: clamp(centre + ((centre - start.x) * 0.4) + rand(-0.2, 0.2) * span, bounds.minX + 1.5, bounds.maxX - 1.5),
+			z: clamp(centreZ + ((centreZ - start.z) * 0.4) + rand(-0.2, 0.2) * tableDepth, bounds.minZ + 1.5, bounds.maxZ - 1.5)
+		};
+	};
+	const target = from ? aimAt(from) : null;
 
 	const centreX = (bounds.minX + bounds.maxX) / 2;
 	const width = bounds.maxX - bounds.minX;
@@ -468,18 +552,42 @@ const simulateThrow = (dice: DieResult[], bounds: TrayBounds, rng: () => number)
 		const row = Math.floor(n / perRow);
 		const inRow = Math.min(perRow, dice.length - (row * perRow));
 		const lane = (((n % perRow) + 0.5) / inRow) - 0.5;
-		const x = centreX + (lane * width * 0.55) + rand(-0.2, 0.2);
+		// They leave one hand: however wide the table, they start close together
+		const x = centreX + (lane * Math.min(width * 0.55, 3.5)) + rand(-0.2, 0.2);
 
-		body.position.set(x, rand(1.2, 2.2), bounds.maxZ + 1.8 + (row * 1.9) + rand(0, 0.4));
-		body.velocity.set(rand(-3, 3) - ((x - centreX) * 0.4), rand(0, 2), -rand(10, 14));
-		body.angularVelocity.set(rand(-20, 20), rand(-20, 20), rand(-20, 20));
+		// The bigger the table, the harder the throw: enough to carry the dice across it and off the far side's wall,
+		// with a spread sideways and plenty of spin. On a small table this is the gentle toss it always was
+		const depth = bounds.maxZ - bounds.minZ;
+		const power = Math.min(Math.max(((from ? Math.max(depth, width) : depth) - 3) / 10, 0), 1.3);
+		const speed = rand(10, 14) + (power * rand(20, 26));
+		const sideways = 3 + (power * Math.min(width, 12) * 0.9);
+		const spin = 20 + (power * 25);
+
+		if (from && target) {
+			// Side by side across the line of the throw, so that they don't start inside each other
+			const distance = Math.max(Math.hypot(target.x - from.x, target.z - from.z), 0.01);
+			const along = { x: (target.x - from.x) / distance, z: (target.z - from.z) / distance };
+			const across = { x: -along.z, z: along.x };
+			const offset = lane * inRow * 1.5;
+			const back = row * 1.9;
+
+			// Hard enough to get there and go on past it
+			const throwSpeed = Math.max(speed, distance * rand(1.8, 2.3));
+			const spread = rand(-0.18, 0.18);
+			body.position.set(from.x + (across.x * offset) - (along.x * back), rand(1.2, 2.2), from.z + (across.z * offset) - (along.z * back));
+			body.velocity.set((along.x + (across.x * spread)) * throwSpeed, rand(0, 2) + (power * rand(2, 5)), (along.z + (across.z * spread)) * throwSpeed);
+		} else {
+			body.position.set(x, rand(1.2, 2.2), bounds.maxZ + 1.8 + (row * 1.9) + rand(0, 0.4));
+			body.velocity.set(rand(-sideways, sideways) - ((x - centreX) * 0.4), rand(0, 2) + (power * rand(2, 5)), -speed);
+		}
+		body.angularVelocity.set(rand(-spin, spin), rand(-spin, spin), rand(-spin, spin));
 		body.quaternion.setFromEuler(rand(0, Math.PI * 2), rand(0, Math.PI * 2), rand(0, Math.PI * 2));
 
 		world.addBody(body);
 		return { body: body, definition: definition };
 	});
 
-	const recording = record(world, moving, bounds, SETTLE_AFTER);
+	const recording = record(world, moving, bounds, SETTLE_AFTER, !!from);
 	if (!recording || !moving.every(({ body, definition }) => isAtRest(body, definition, bounds))) {
 		return null;
 	}
@@ -492,6 +600,7 @@ const simulateThrow = (dice: DieResult[], bounds: TrayBounds, rng: () => number)
 			positions: recording.positions[n],
 			quaternions: recording.quaternions[n]
 		})),
+		bounces: recording.bounces,
 		frameCount: recording.frameCount,
 		duration: recording.frameCount * STEP
 	};
@@ -528,6 +637,8 @@ const simulateHop = (simulation: DiceSimulation, index: number, bounds: TrayBoun
 		poses: poses,
 		positions: recording.positions[0],
 		quaternions: recording.quaternions[0],
+		// The recording is of this die alone
+		bounces: recording.bounces.map(b => ({ ...b, die: index })),
 		frameCount: recording.frameCount,
 		final: toQuaternion(body)
 	};
@@ -567,7 +678,8 @@ export class DiceLogic {
 
 	// Throws the dice into the tray and records how they move until they come to rest.
 	// The dice will finish showing the values in `dice`.
-	static simulate = (dice: DieResult[], bounds: TrayBounds, rng: () => number = Math.random): DiceSimulation => {
+	// With `from`, they're thrown from that point on the table, which may be outside the tray; otherwise from the viewer's side.
+	static simulate = (dice: DieResult[], bounds: TrayBounds, rng: () => number = Math.random, from?: { x: number, z: number }): DiceSimulation => {
 		dice.forEach(die => {
 			if (!DiceLogic.getDefinition(die.type).faces.some(f => f.value === die.value)) {
 				throw new Error(`A ${die.type} cannot show ${die.value}`);
@@ -575,11 +687,11 @@ export class DiceLogic {
 		});
 
 		if (dice.length === 0) {
-			return { tracks: [], frameCount: 0, duration: 0 };
+			return { tracks: [], bounces: [], frameCount: 0, duration: 0 };
 		}
 
 		for (let attempt = 0; attempt < MAX_ATTEMPTS; ++attempt) {
-			const simulation = simulateThrow(dice, bounds, rng);
+			const simulation = simulateThrow(dice, bounds, rng, from);
 			if (simulation) {
 				return simulation;
 			}
@@ -649,6 +761,7 @@ export class DiceLogic {
 					quaternions: quaternions
 				};
 			}),
+			bounces: chosen.bounces,
 			frameCount: frameCount,
 			duration: frameCount * STEP
 		};

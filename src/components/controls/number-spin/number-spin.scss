@@ -37,5 +37,102 @@
 
 	.spin-middle {
 		flex: 1 1 0;
+		min-width: 0;
+	}
+
+	// How the figure compares with what's suggested: quiet, since it's only advice
+	.suggestion-tick {
+		width: 120px;
+		max-width: 100%;
+		margin: 2px auto 4px auto;
+
+		.suggestion-line {
+			position: relative;
+			height: 8px;
+			margin: 0 4px;
+			background: linear-gradient(var(--fs-border-strong), var(--fs-border-strong)) center / 100% 1px no-repeat;
+		}
+
+		.suggestion-range {
+			position: absolute;
+			top: 0;
+			bottom: 0;
+			margin: 0 -1px;
+			border-radius: 1px;
+			background-color: var(--fs-text);
+			opacity: 0.35;
+		}
+
+		.suggestion-value {
+			position: absolute;
+			top: 1px;
+			width: 6px;
+			height: 6px;
+			margin-left: -3px;
+			border-radius: 50%;
+			background-color: var(--fs-accent);
+			transition: left 160ms ease-out;
+		}
+
+		.suggestion-label {
+			font-size: 11px;
+			line-height: 14px;
+			text-align: center;
+			color: var(--fs-text-muted);
+		}
+	}
+}
+
+// A figure that has just changed rolls in from the side it changed toward: up from below for more, down from above for less.
+// It's quick, and the same at subtle and full: it says which way the number went. A second change part-way through starts it again
+:root:not([data-motion='off']) .number-spin .spin-middle {
+	&.rolled-up-0 .ant-statistic-content-value,
+	&.rolled-up-1 .ant-statistic-content-value {
+		display: inline-block;
+		animation: number-spin-up-0 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+
+	&.rolled-up-1 .ant-statistic-content-value {
+		animation-name: number-spin-up-1;
+	}
+
+	&.rolled-down-0 .ant-statistic-content-value,
+	&.rolled-down-1 .ant-statistic-content-value {
+		display: inline-block;
+		animation: number-spin-down-0 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+
+	&.rolled-down-1 .ant-statistic-content-value {
+		animation-name: number-spin-down-1;
+	}
+}
+
+@each $n in (0, 1) {
+	@keyframes number-spin-up-#{$n} {
+		from {
+			opacity: 0;
+			transform: translateY(0.45em);
+		}
+	}
+
+	@keyframes number-spin-down-#{$n} {
+		from {
+			opacity: 0;
+			transform: translateY(-0.45em);
+		}
+	}
+}
+
+:root[data-motion='off'] .number-spin .suggestion-value {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.number-spin .suggestion-value {
+		transition: none;
+	}
+
+	.number-spin .spin-middle .ant-statistic-content-value {
+		animation: none !important;
 	}
 }

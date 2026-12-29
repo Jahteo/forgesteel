@@ -775,10 +775,6 @@ export class UpdateLogic {
 	};
 
 	static updateOptions = (options: Options) => {
-		if (options.cookieConsent === undefined) {
-			options.cookieConsent = false;
-		}
-
 		if (options.showDataSource === undefined) {
 			options.showDataSource = false;
 		}
@@ -796,6 +792,34 @@ export class UpdateLogic {
 		delete removed.singlePage;
 		delete removed.compactView;
 		delete removed.showSkillsInGroups;
+
+		if (options.signatureDisplay === undefined) {
+			options.signatureDisplay = 'gold edge';
+		}
+
+		if (options.diceStyle === undefined) {
+			options.diceStyle = 'plastic';
+		}
+		// Iridescent dice had another name for a while
+		if ((options.diceStyle as string) === 'oil') {
+			options.diceStyle = 'iridescent';
+		}
+
+		if (options.diceColor === undefined) {
+			options.diceColor = '#1c1c1e';
+		}
+
+		if (options.diceMarkingsColor === undefined) {
+			options.diceMarkingsColor = null;
+		}
+
+		if (options.diceSound === undefined) {
+			options.diceSound = false;
+		}
+
+		if (options.motion === undefined) {
+			options.motion = 'full';
+		}
 
 		if (options.abilityWidth === undefined) {
 			options.abilityWidth = PanelWidth.Medium;

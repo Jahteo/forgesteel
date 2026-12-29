@@ -1,12 +1,15 @@
 import { Alert, Button, Divider, Drawer, Flex, Popover, Segmented, Select, Space, Tabs, Tooltip, Upload } from 'antd';
 import { DownloadOutlined, ImportOutlined, InfoCircleOutlined, ThunderboltOutlined, ToolOutlined } from '@ant-design/icons';
+import { ReactNode, useState } from 'react';
+import { TabLabel, useTabMarks } from '@/components/controls/tab-label/tab-label';
+import { UndoStepContext, useUndoHistory } from '@/hooks/use-undo-history';
 import { AbilityUsage } from '@/enums/ability-usage';
 import { ButtonGroup } from '@/components/controls/button-group/button-group';
 import { CaptainBonus } from '@/models/captain-bonus';
 import { CaptainBonusType } from '@/enums/captain-bonus-type';
 import { CaptainLogic } from '@/logic/captain-logic';
 import { Characteristic } from '@/enums/characteristic';
-import { CheckIcon } from '@/components/controls/check-icon/check-icon';
+import { CharacteristicRadar } from '@/components/panels/characteristic-radar/characteristic-radar';
 import { Collections } from '@/utils/collections';
 import { DamageType } from '@/enums/damage-type';
 import { DangerButton } from '@/components/controls/danger-button/danger-button';
@@ -20,6 +23,7 @@ import { FeatureLogic } from '@/logic/feature-logic';
 import { FeaturePanel } from '@/components/panels/elements/feature-panel/feature-panel';
 import { FeatureType } from '@/enums/feature-type';
 import { Field } from '@/components/controls/field/field';
+import { GenespliceResult } from '@/components/panels/genesplice-result/genesplice-result';
 import { HeaderText } from '@/components/controls/header-text/header-text';
 import { HistogramPanel } from '@/components/panels/histogram/histogram-panel';
 import { Monster } from '@/models/monster';
@@ -30,6 +34,7 @@ import { MonsterOrganizationType } from '@/enums/monster-organization-type';
 import { MonsterPanel } from '@/components/panels/elements/monster-panel/monster-panel';
 import { MonsterRoleType } from '@/enums/monster-role-type';
 import { MonsterSelectModal } from '@/components/modals/select/monster-select/monster-select-modal';
+import { MonsterStandee } from '@/components/panels/monster-standee/monster-standee';
 import { NameDescEditPanel } from '@/components/panels/edit/name-desc-edit/name-desc-edit-panel';
 import { NumberSpin } from '@/components/controls/number-spin/number-spin';
 import { PanelMode } from '@/enums/panel-mode';
@@ -37,12 +42,15 @@ import { Pill } from '@/components/controls/pill/pill';
 import { RadioGroup } from '@/components/controls/radio-group/radio-group';
 import { RetainerLogic } from '@/logic/retainer-logic';
 import { SelectablePanel } from '@/components/controls/selectable-panel/selectable-panel';
+import { SizeFootprint } from '@/components/controls/size-footprint/size-footprint';
 import { Sourcebook } from '@/models/sourcebook';
 import { SourcebookLogic } from '@/logic/sourcebook-logic';
 import { TextInput } from '@/components/controls/text-input/text-input';
+import { TurningCheckIcon } from '@/components/controls/check-icon/check-icon';
+import { UndoButtons } from '@/components/controls/undo-buttons/undo-buttons';
 import { Utils } from '@/utils/utils';
+import { useChangeCount } from '@/hooks/use-change-count';
 import { useOptions } from '@/contexts/data-context';
-import { useState } from 'react';
 
 import './monster-edit-panel.scss';
 
@@ -55,13 +63,51 @@ interface Props {
 	onSelectMonster?: (monster: Monster, group: MonsterGroup) => void;
 }
 
+// How many of the monster's stats are out of line with what's suggested: shown on the Suggested Statistics tab,
+// so that it can be seen from any of the other tabs
+const OutOfLineCount = (props: { failures: number, warnings: number }) => {
+	const count = props.failures + props.warnings;
+	const changes = useChangeCount(count);
+
+	if (count === 0) {
+		return null;
+	}
+
+	const parts = [];
+	if (props.failures > 0) {
+		parts.push(`${props.failures} off`);
+	}
+	if (props.warnings > 0) {
+		parts.push(`${props.warnings} close`);
+	}
+
+	return (
+		<span
+			key={changes}
+			className={`out-of-line-count ${props.failures > 0 ? 'failure' : 'warning'} ${changes > 0 ? 'changed' : ''}`}
+			title={`Compared with what's suggested: ${parts.join(', ')}`}
+		>
+			{count}
+		</span>
+	);
+};
+
 export const MonsterEditPanel = (props: Props) => {
-	const [ monster, setMonster ] = useState<Monster>(props.monster);
+	// (Undo and redo tell whoever owns the monster, as an edit does.
+	// The keyboard shortcut is only for a monster with the page to itself: several can be open at once inside another editor)
+	const history = useUndoHistory<Monster>(props.monster, props.onChange, { keyboard: props.mode === PanelMode.Full });
+	const monster = history.value;
+	const setMonster = history.set;
 	const [ selectedCategory, setSelectedCategory ] = useState<MonsterFeatureCategory>(MonsterFeatureCategory.Signature);
 	const [ scratchpadMonsters, setScratchpadMonsters ] = useState<Monster[]>([]);
 	const [ hiddenMonsterIDs, setHiddenMonsterIDs ] = useState<string[]>([]);
 	const [ drawerOpen, setDrawerOpen ] = useState<boolean>(false);
+	// The last genesplice, to show what it changed: it stops being shown once the monster is edited again
+	const [ splice, setSplice ] = useState<{ before: Monster, after: Monster, sources: Monster[], id: number } | null>(null);
 	const options = useOptions();
+	// The tabs that are showing, on each side
+	const [ activeTab, setActiveTab ] = useState('monster');
+	const [ activeSideTab, setActiveSideTab ] = useState('1');
 
 	const setEncounterValue = (value: number) => {
 		const copy = Utils.copy(monster);
@@ -148,7 +194,7 @@ export const MonsterEditPanel = (props: Props) => {
 				{
 					monster.picture ?
 						<Flex align='center' justify='center' gap={10}>
-							<img className='portrait-edit' src={monster.picture} title='Portrait' />
+							<MonsterStandee picture={monster.picture} role={monster.role.type} />
 							<DangerButton mode='clear' onConfirm={() => setPicture(null)} />
 						</Flex>
 						:
@@ -311,29 +357,36 @@ export const MonsterEditPanel = (props: Props) => {
 					onChange={setRoleType}
 				/>
 				<HeaderText>Size</HeaderText>
-				<NumberSpin min={1} value={monster.size.value} onChange={setSizeValue} />
-				{
-					monster.size.value === 1 ?
-						<Segmented<'' | 'T' | 'S' | 'M' | 'L'>
-							name='sizemodtypes'
-							block={true}
-							options={[ 'T', 'S', 'M', 'L' ]}
-							value={monster.size.mod}
-							onChange={setSizeMod}
-						/>
-						: null
-				}
+				<div className='size-edit'>
+					<div className='size-edit-controls'>
+						<NumberSpin min={1} value={monster.size.value} onChange={setSizeValue} />
+						{
+							monster.size.value === 1 ?
+								<Segmented<'' | 'T' | 'S' | 'M' | 'L'>
+									name='sizemodtypes'
+									block={true}
+									options={[ 'T', 'S', 'M', 'L' ]}
+									value={monster.size.mod}
+									onChange={setSizeMod}
+								/>
+								: null
+						}
+					</div>
+					<SizeFootprint size={monster.size} role={monster.role.type} />
+				</div>
 			</Space>
 		);
 	};
 
 	const getStatsSection = () => {
+		const suggested = MonsterLogic.getSuggestedRanges(monster);
+
 		return (
 			<Space orientation='vertical' style={{ width: '100%' }}>
 				<HeaderText>Encounter Value</HeaderText>
-				<NumberSpin min={0} value={monster.encounterValue} steps={[ 1, 10 ]} onChange={setEncounterValue} />
+				<NumberSpin min={0} value={monster.encounterValue} steps={[ 1, 10 ]} suggested={suggested.encounterValue} onChange={setEncounterValue} />
 				<HeaderText>Speed</HeaderText>
-				<NumberSpin min={0} value={monster.speed.value} onChange={setSpeedValue} />
+				<NumberSpin min={0} value={monster.speed.value} suggested={suggested.speed} onChange={setSpeedValue} />
 				<TextInput
 					placeholder='Movement modes'
 					allowClear={true}
@@ -341,11 +394,11 @@ export const MonsterEditPanel = (props: Props) => {
 					onChange={setMovementModes}
 				/>
 				<HeaderText>Stamina</HeaderText>
-				<NumberSpin min={0} value={monster.stamina} steps={[ 1, 10 ]} onChange={setStamina} />
+				<NumberSpin min={0} value={monster.stamina} steps={[ 1, 10 ]} suggested={suggested.stamina} onChange={setStamina} />
 				<HeaderText>Stability</HeaderText>
-				<NumberSpin min={0} value={monster.stability} onChange={setStability} />
+				<NumberSpin min={0} value={monster.stability} suggested={suggested.stability} onChange={setStability} />
 				<HeaderText>Free Strike</HeaderText>
-				<NumberSpin label='Damage' min={0} value={monster.freeStrikeDamage} steps={[ 1, 10 ]} onChange={setFreeStrikeDamage} />
+				<NumberSpin label='Damage' min={0} value={monster.freeStrikeDamage} steps={[ 1, 10 ]} suggested={suggested.freeStrikeDamage} onChange={setFreeStrikeDamage} />
 				<Select
 					style={{ width: '100%' }}
 					placeholder='Damage type'
@@ -359,28 +412,46 @@ export const MonsterEditPanel = (props: Props) => {
 	};
 
 	const getCharacteristicsSection = () => {
+		const all = [ Characteristic.Might, Characteristic.Agility, Characteristic.Reason, Characteristic.Intuition, Characteristic.Presence ];
+		// What the similar monsters have on average, to compare this monster's scores with
+		const similarMonsters = getSimilarMonsters();
+		const average = similarMonsters.length > 0 ?
+			all.map(ch => Collections.mean(similarMonsters, m => MonsterLogic.getCharacteristic(m, ch)))
+			: null;
+
 		return (
-			<Space orientation='vertical' style={{ width: '100%' }}>
-				{
-					[
-						Characteristic.Might,
-						Characteristic.Agility,
-						Characteristic.Reason,
-						Characteristic.Intuition,
-						Characteristic.Presence
-					].map(ch => (
-						<Space orientation='vertical' style={{ width: '100%' }} key={ch}>
-							<HeaderText>{ch}</HeaderText>
-							<NumberSpin
-								min={-5}
-								max={5}
-								value={MonsterLogic.getCharacteristic(monster, ch)}
-								onChange={value => setCharacteristic(ch, value)}
-							/>
-						</Space>
-					))
-				}
-			</Space>
+			<div className='characteristics-edit'>
+				<div className='characteristics-edit-layout'>
+					<div className='characteristics-edit-radar'>
+						<CharacteristicRadar
+							values={all.map(ch => MonsterLogic.getCharacteristic(monster, ch))}
+							ghost={average}
+							ghostLabel={`The average of ${similarMonsters.length} similar ${similarMonsters.length === 1 ? 'monster' : 'monsters'}`}
+							noGhostLabel='No similar monsters to compare with'
+						/>
+					</div>
+					<Space className='characteristics-edit-scores' orientation='vertical'>
+						{
+							[
+								Characteristic.Might,
+								Characteristic.Agility,
+								Characteristic.Reason,
+								Characteristic.Intuition,
+								Characteristic.Presence
+							].map(ch => (
+								<NumberSpin
+									key={ch}
+									label={ch}
+									min={-5}
+									max={5}
+									value={MonsterLogic.getCharacteristic(monster, ch)}
+									onChange={value => setCharacteristic(ch, value)}
+								/>
+							))
+						}
+					</Space>
+				</div>
+			</div>
 		);
 	};
 
@@ -399,6 +470,7 @@ export const MonsterEditPanel = (props: Props) => {
 					features={monster.features}
 					allowedTypes={[ FeatureType.Text, FeatureType.Ability, FeatureType.Bonus, FeatureType.Choice, FeatureType.ConditionImmunity, FeatureType.DamageModifier, FeatureType.SkillChoice ]}
 					sourcebooks={props.sourcebooks}
+					folding={true}
 					onChange={onChange}
 				/>
 			</Space>
@@ -517,6 +589,7 @@ export const MonsterEditPanel = (props: Props) => {
 							tags={[ FeatureLogic.getFeatureTag(monster.retainer.level4) ]}
 						>
 							<FeatureEditPanel
+								key={history.steps}
 								feature={monster.retainer.level4}
 								sourcebooks={props.sourcebooks}
 								allowedTypes={[ FeatureType.Ability ]}
@@ -532,6 +605,7 @@ export const MonsterEditPanel = (props: Props) => {
 							tags={[ FeatureLogic.getFeatureTag(monster.retainer.level7) ]}
 						>
 							<FeatureEditPanel
+								key={history.steps}
 								feature={monster.retainer.level7}
 								sourcebooks={props.sourcebooks}
 								allowedTypes={[ FeatureType.Ability ]}
@@ -547,6 +621,7 @@ export const MonsterEditPanel = (props: Props) => {
 							tags={[ FeatureLogic.getFeatureTag(monster.retainer.level10) ]}
 						>
 							<FeatureEditPanel
+								key={history.steps}
 								feature={monster.retainer.level10}
 								sourcebooks={props.sourcebooks}
 								allowedTypes={[ FeatureType.Ability ]}
@@ -574,6 +649,7 @@ export const MonsterEditPanel = (props: Props) => {
 	const getMonsterStatsSection = () => {
 		const similarMonsters = getSimilarMonsters();
 		const stats = MonsterLogic.getSuggestedStats(monster);
+		const ranges = MonsterLogic.getSuggestedRanges(monster);
 
 		const abilities = MonsterLogic.getFeatures(monster)
 			.filter(f => f.type === FeatureType.Ability)
@@ -585,6 +661,9 @@ export const MonsterEditPanel = (props: Props) => {
 			triggered: abilities.filter(a => a.type.usage === AbilityUsage.Trigger).length,
 			villain: abilities.filter(a => a.type.usage === AbilityUsage.VillainAction).length
 		};
+
+		// How each stat that can be judged has come out, for the count on this page's tab
+		const verdicts: ('success' | 'warning' | 'failure')[] = [];
 
 		const getSuggestion = (suggested: number | string, actual: number, tolerance: number = 0) => {
 			const bounds = `${suggested}`.split(' - ').map(x => parseInt(x, 10));
@@ -601,12 +680,14 @@ export const MonsterEditPanel = (props: Props) => {
 				title = `This monster has ${actual}, which is close`;
 			}
 
+			verdicts.push(state);
+
 			return (
 				<Space size={5}>
 					{suggested}
 					<Tooltip title={title}>
 						<span>
-							<CheckIcon state={state} />
+							<TurningCheckIcon state={state} />
 						</span>
 					</Tooltip>
 				</Space>
@@ -638,7 +719,7 @@ export const MonsterEditPanel = (props: Props) => {
 			);
 		};
 
-		return (
+		const content = (
 			<div>
 				<Alert
 					type='info'
@@ -681,7 +762,7 @@ export const MonsterEditPanel = (props: Props) => {
 								</Popover>
 							</Space>
 						}
-						value={getSuggestion('5 - 6', monster.speed.value)}
+						value={getSuggestion(`${ranges.speed.min} - ${ranges.speed.max}`, monster.speed.value)}
 					/>
 					<Field
 						orientation='vertical'
@@ -711,7 +792,7 @@ export const MonsterEditPanel = (props: Props) => {
 								</Popover>
 							</Space>
 						}
-						value={getSuggestion('0 - 1', monster.stability)}
+						value={getSuggestion(`${ranges.stability.min} - ${ranges.stability.max}`, monster.stability)}
 					/>
 					<Field
 						orientation='vertical'
@@ -977,6 +1058,12 @@ export const MonsterEditPanel = (props: Props) => {
 				</Flex>
 			</div>
 		);
+
+		return {
+			content: content,
+			failures: verdicts.filter(v => v === 'failure').length,
+			warnings: verdicts.filter(v => v === 'warning').length
+		};
 	};
 
 	const getSimilarMonstersSection = () => {
@@ -985,6 +1072,7 @@ export const MonsterEditPanel = (props: Props) => {
 		const genesplice = () => {
 			const copy = Utils.copy(monster);
 			MonsterLogic.genesplice(copy, similarMonsters);
+			setSplice({ before: monster, after: copy, sources: similarMonsters, id: (splice ? splice.id : 0) + 1 });
 			setMonster(copy);
 			props.onChange(copy);
 		};
@@ -1013,7 +1101,12 @@ export const MonsterEditPanel = (props: Props) => {
 					Similar Monsters
 				</HeaderText>
 				{
-					similarMonsters.map(m => {
+					splice && (splice.after === monster) ?
+						<GenespliceResult key={splice.id} before={splice.before} after={splice.after} sources={splice.sources} />
+						: null
+				}
+				{
+					similarMonsters.map((m, n) => {
 						const monsterGroup = SourcebookLogic.getMonsterGroup(props.sourcebooks, m.id);
 						if (!monsterGroup) {
 							return null;
@@ -1021,7 +1114,7 @@ export const MonsterEditPanel = (props: Props) => {
 
 						return (
 							<SelectablePanel
-								key={m.id}
+								key={`${m.id}-${n}`}
 								action={
 									<Button
 										onClick={e => {
@@ -1144,7 +1237,25 @@ export const MonsterEditPanel = (props: Props) => {
 		);
 	};
 
-	const tabs = [
+	// A tab says so when what's on it changes while another tab is showing: stats, characteristics and features can all be changed
+	// from elsewhere (genesplice, an imported ability), and the Minion and Retainer tabs come and go with the organization
+	const similarIDs = getSimilarMonsters().map(m => m.id);
+	// (The Minion and Retainer tabs can go while they're showing, when a genesplice changes the organization: then the first tab shows)
+	const tabGone = ((activeTab === 'minion') && (monster.role.organization !== MonsterOrganizationType.Minion))
+		|| ((activeTab === 'retainer') && (monster.role.organization !== MonsterOrganizationType.Retainer));
+	if (tabGone) {
+		setActiveTab('monster');
+	}
+	const marks = useTabMarks(activeTab, {
+		stats: JSON.stringify([ monster.encounterValue, monster.speed, monster.stamina, monster.stability, monster.freeStrikeDamage, monster.freeStrikeType ]),
+		characteristics: JSON.stringify(monster.characteristics),
+		features: monster.features.map(f => f.id).join(),
+		...(monster.role.organization === MonsterOrganizationType.Minion ? { minion: 1 } : {}),
+		...(monster.role.organization === MonsterOrganizationType.Retainer ? { retainer: 1 } : {})
+	});
+	const sideMarks = useTabMarks(activeSideTab, { 3: similarIDs.join(), 4: similarIDs.join() });
+
+	const tabs: { key: string, label: ReactNode, children: ReactNode }[] = [
 		{
 			key: 'monster',
 			label: 'Monster',
@@ -1157,17 +1268,17 @@ export const MonsterEditPanel = (props: Props) => {
 		},
 		{
 			key: 'stats',
-			label: 'Stats',
+			label: <TabLabel marked={marks.includes('stats')}>Stats</TabLabel>,
 			children: getStatsSection()
 		},
 		{
 			key: 'characteristics',
-			label: 'Characteristics',
+			label: <TabLabel marked={marks.includes('characteristics')}>Characteristics</TabLabel>,
 			children: getCharacteristicsSection()
 		},
 		{
 			key: 'features',
-			label: 'Features',
+			label: <TabLabel count={monster.features.length} marked={marks.includes('features')}>Features</TabLabel>,
 			children: getFeaturesSection()
 		}
 	];
@@ -1175,7 +1286,7 @@ export const MonsterEditPanel = (props: Props) => {
 	if (monster.role.organization === MonsterOrganizationType.Minion) {
 		tabs.push({
 			key: 'minion',
-			label: 'Minion',
+			label: <TabLabel marked={marks.includes('minion')}>Minion</TabLabel>,
 			children: getMinionSection()
 		});
 	}
@@ -1183,54 +1294,66 @@ export const MonsterEditPanel = (props: Props) => {
 	if (monster.role.organization === MonsterOrganizationType.Retainer) {
 		tabs.push({
 			key: 'retainer',
-			label: 'Retainer',
+			label: <TabLabel marked={marks.includes('retainer')}>Retainer</TabLabel>,
 			children: getRetainerSection()
 		});
 	}
 
+	const statsSection = getMonsterStatsSection();
+
 	return (
-		<div className='monster-edit-panel'>
-			<div className='monster-workspace-column'>
-				<Tabs items={tabs} />
+		<UndoStepContext value={history.steps}>
+			<div className='monster-edit-panel'>
+				<div className='monster-workspace-column'>
+					<Tabs activeKey={activeTab} onChange={setActiveTab} tabBarExtraContent={<UndoButtons history={history} />} items={tabs} />
+				</div>
+				{
+					props.mode === PanelMode.Full ?
+						<div className='monster-preview-column'>
+							<Tabs
+								activeKey={activeSideTab}
+								onChange={setActiveSideTab}
+								items={[
+									{
+										key: '1',
+										label: 'Preview',
+										children: (
+											<SelectablePanel>
+												<MonsterPanel
+													monster={monster}
+													sourcebooks={props.sourcebooks}
+													mode={PanelMode.Full}
+													live={true}
+												/>
+											</SelectablePanel>
+										)
+									},
+									{
+										key: '2',
+										label: (
+											<span className='suggested-stats-tab'>
+												Suggested Statistics
+												<OutOfLineCount failures={statsSection.failures} warnings={statsSection.warnings} />
+											</span>
+										),
+										children: statsSection.content
+									},
+									{
+										key: '3',
+										label: <TabLabel count={similarIDs.length} marked={sideMarks.includes('3')}>Similar Monsters</TabLabel>,
+										children: getSimilarMonstersSection()
+									},
+									{
+										key: '4',
+										label: <TabLabel marked={sideMarks.includes('4')}>Example Abilities</TabLabel>,
+										children: getExampleAbilitiesSection()
+									}
+								]}
+							/>
+						</div>
+						: null
+				}
 			</div>
-			{
-				props.mode === PanelMode.Full ?
-					<div className='monster-preview-column'>
-						<Tabs
-							items={[
-								{
-									key: '1',
-									label: 'Preview',
-									children: (
-										<SelectablePanel>
-											<MonsterPanel
-												monster={monster}
-												sourcebooks={props.sourcebooks}
-												mode={PanelMode.Full}
-											/>
-										</SelectablePanel>
-									)
-								},
-								{
-									key: '2',
-									label: 'Suggested Statistics',
-									children: getMonsterStatsSection()
-								},
-								{
-									key: '3',
-									label: 'Similar Monsters',
-									children: getSimilarMonstersSection()
-								},
-								{
-									key: '4',
-									label: 'Example Abilities',
-									children: getExampleAbilitiesSection()
-								}
-							]}
-						/>
-					</div>
-					: null
-			}
-		</div>
+		</UndoStepContext>
 	);
 };

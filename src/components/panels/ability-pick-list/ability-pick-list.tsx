@@ -36,7 +36,8 @@ export const AbilityPickList = (props: Props) => {
 
 	const getRow = (ability: Ability, source: string) => {
 		// What it costs this hero, as the director will charge it
-		const cost = PlayerRollLogic.getAbilityCost(ability, props.creature);
+		// (the abilities listed already have the hero's customizations)
+		const cost = PlayerRollLogic.getAbilityCost(ability, props.creature, true);
 		return (
 			<button
 				key={ability.id}
@@ -51,7 +52,7 @@ export const AbilityPickList = (props: Props) => {
 					<b>{ability.name || 'Unnamed Ability'}</b>
 					{
 						ability.cost === 'signature' ?
-							<Pill>Signature</Pill>
+							<Pill className='signature'>Signature</Pill>
 							:
 							(cost > 0) ? <ResourcePill value={cost} repeatable={ability.repeatable} /> : null
 					}

@@ -1,4 +1,5 @@
 import { Alert, Button, Drawer, Flex, Segmented, Select, Space } from 'antd';
+import { DiceColor, DiceMarkingsColor } from '@/components/controls/dice-color/dice-color';
 import { FlagFilled, FlagOutlined, MoonOutlined, SaveOutlined, SettingOutlined, SunOutlined } from '@ant-design/icons';
 import { useDataManager, useHeroes, useOptions } from '@/contexts/data-context';
 import { AbilityData } from '@/data/ability-data';
@@ -8,6 +9,7 @@ import { ConnectionSettings } from '@/models/connection-settings';
 import { ConnectionSettingsPanel } from '@/components/panels/connection-settings/connection-settings-panel';
 import { DangerButton } from '@/components/controls/danger-button/danger-button';
 import { DataService } from '@/services/data-service';
+import { DiceType } from '@/components/controls/dice-type/dice-type';
 import { DropboxConnectPanel } from '@/components/panels/connection-settings/dropbox-connect-panel';
 import { Empty } from '@/components/controls/empty/empty';
 import { Expander } from '@/components/controls/expander/expander';
@@ -80,9 +82,49 @@ export const SettingsModal = (props: Props) => {
 			saveOptions(copy);
 		};
 
-		const setShow3DDice = (value: boolean) => {
+		const setDiceType = (value: Options['diceStyle'] | '') => {
 			const copy = Utils.copy(options);
-			copy.show3DDice = value;
+			if (value === '') {
+				copy.show3DDice = false;
+			} else {
+				copy.show3DDice = true;
+				copy.diceStyle = value;
+			}
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		const setDiceColor = (value: string) => {
+			const copy = Utils.copy(options);
+			copy.diceColor = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		const setDiceMarkingsColor = (value: string | null) => {
+			const copy = Utils.copy(options);
+			copy.diceMarkingsColor = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		const setDiceSound = (value: boolean) => {
+			const copy = Utils.copy(options);
+			copy.diceSound = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		const setMotion = (value: 'off' | 'subtle' | 'full') => {
+			const copy = Utils.copy(options);
+			copy.motion = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		const setSignatureDisplay = (value: 'none' | 'gold edge' | 'gilt' | 'foil') => {
+			const copy = Utils.copy(options);
+			copy.signatureDisplay = value;
 			setOptions(copy);
 			saveOptions(copy);
 		};
@@ -101,7 +143,43 @@ export const SettingsModal = (props: Props) => {
 						]}
 					/>
 					<Toggle label='Show data source' value={options.showDataSource} onChange={setShowDataSource} />
-					<Toggle label='Show 3D dice when rolling' value={options.show3DDice} onChange={setShow3DDice} />
+					<DiceType value={options.show3DDice ? options.diceStyle : ''} markings={options.diceMarkingsColor} allowOff={true} onChange={setDiceType} />
+					{options.show3DDice ? <DiceColor value={options.diceColor} onChange={setDiceColor} /> : null}
+					{options.show3DDice ? <DiceMarkingsColor style={options.diceStyle} value={options.diceMarkingsColor} onChange={setDiceMarkingsColor} /> : null}
+					{options.show3DDice ? <Toggle label='Dice sounds' value={options.diceSound} onChange={setDiceSound} /> : null}
+					<LabelControl
+						label='Motion'
+						control={
+							<Segmented
+								name='motion'
+								block={true}
+								options={[
+									{ value: 'off', label: 'Off' },
+									{ value: 'subtle', label: 'Subtle' },
+									{ value: 'full', label: 'Full' }
+								]}
+								value={options.motion}
+								onChange={setMotion}
+							/>
+						}
+					/>
+					<LabelControl
+						label='Signature ability cards'
+						control={
+							<Segmented
+								name='signaturedisplay'
+								block={true}
+								options={[
+									{ value: 'none', label: 'None' },
+									{ value: 'gold edge', label: 'Edge' },
+									{ value: 'gilt', label: 'Gilt' },
+									{ value: 'foil', label: 'Foil' }
+								]}
+								value={options.signatureDisplay}
+								onChange={setSignatureDisplay}
+							/>
+						}
+					/>
 				</Space>
 			</Expander>
 		);

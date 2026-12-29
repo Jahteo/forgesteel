@@ -1,9 +1,14 @@
 import { ArrowDownOutlined, ArrowUpOutlined, DownOutlined, MinusOutlined, PlusOutlined, UpOutlined } from '@ant-design/icons';
-import { Button, Tag } from 'antd';
-import { CSSProperties, ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { Button, Dropdown, Space, Tag } from 'antd';
+import { CSSProperties, ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CountingHoldContext, CountingNumber } from '@/components/controls/counting-number/counting-number';
+import { DiceThrow, MAX_DICE_THROWN } from '@/components/panels/dice-stage/dice-throw';
+import { sendGain, sendPoured, sendSpent } from '@/components/controls/resource-tokens/resource-motes';
+import { BumpingValue } from '@/components/controls/bumping-value/bumping-value';
 import { Characteristic } from '@/enums/characteristic';
 import { Condition } from '@/models/condition';
 import { ConditionLogic } from '@/logic/condition-logic';
+import { DieResult } from '@/models/die-result';
 import { FeatureType } from '@/enums/feature-type';
 import { Format } from '@/utils/format';
 import { FormatLogic } from '@/logic/format-logic';
@@ -16,9 +21,13 @@ import { HeroToken } from '@/components/panels/token/token';
 import { Pill } from '@/components/controls/pill/pill';
 import { Random } from '@/utils/random';
 import { ResourceGainFrequency } from '@/enums/resource-gain-frequency';
+import { ResourceTokens } from '@/components/controls/resource-tokens/resource-tokens';
+import { RollLogic } from '@/logic/roll-logic';
 import { RollModifierMarker } from '@/components/controls/roll-modifier-marker/roll-modifier-marker';
 import { StaminaControls } from '@/components/panels/stamina-controls/stamina-controls';
 import { Utils } from '@/utils/utils';
+import { getMotion } from '@/utils/motion';
+import { useLevelUps } from '@/hooks/use-level-ups';
 import { useOptions } from '@/contexts/data-context';
 
 import './header-panel.scss';
@@ -130,7 +139,15 @@ const StatusTags = (props: StatusTagsProps) => {
 // Who the hero is and the numbers that are needed whatever else is on screen: vitals, characteristics, resources and statistics
 export const HeroHeaderPanel = (props: Props) => {
 	const options = useOptions();
-	const hero = props.hero;
+
+	// While something covers the sheet (a drawer the hero is being changed in, say), this goes on showing the hero as they were;
+	// when the sheet is back in view it catches up, so that what changed is seen to change
+	const held = useContext(CountingHoldContext);
+	const [ shownHero, setShownHero ] = useState(props.hero);
+	if (!held && (shownHero !== props.hero)) {
+		setShownHero(props.hero);
+	}
+	const hero = held ? shownHero : props.hero;
 
 	const showResources = () => props.onShowState(HeroModalType.Resources);
 	const showVitals = () => props.onShowState(HeroModalType.Vitals);
@@ -157,7 +174,7 @@ export const HeroHeaderPanel = (props: Props) => {
 	const live = !!props.onChange;
 	const change = (fn: (copy: Hero) => void) => {
 		if (props.onChange) {
-			const copy = Utils.copy(hero);
+			const copy = Utils.copy(props.hero);
 			fn(copy);
 			props.onChange(copy);
 		}
@@ -170,16 +187,24 @@ export const HeroHeaderPanel = (props: Props) => {
 	const addTemp = (value: number) => change(copy => {
 		copy.state.staminaTemp += value;
 	});
+	// For when a Recovery is spent on something other than Stamina, and for putting one back
+	const spendRecoveryOnly = () => change(copy => {
+		copy.state.recoveriesUsed = Math.min(copy.state.recoveriesUsed + 1, HeroLogic.getRecoveries(copy));
+	});
+	const regainRecovery = () => change(copy => {
+		copy.state.recoveriesUsed = Math.max(copy.state.recoveriesUsed - 1, 0);
+	});
 	const spendRecovery = () => change(copy => {
 		copy.state.recoveriesUsed += 1;
 		copy.state.staminaDamage = Math.max(copy.state.staminaDamage - HeroLogic.getRecoveryValue(copy), 0);
 	});
-	const setResource = (featureID: string, value: number) => change(copy => {
+	// The steppers change a value by one from what the hero has now, not from what's shown: while the sheet is catching up after being covered, what's shown can be behind
+	const stepResource = (featureID: string, delta: number, min?: number) => change(copy => {
 		HeroLogic.getFeatures(copy, false)
 			.map(f => f.feature)
 			.filter(f => f.type === FeatureType.HeroicResource)
 			.filter(f => f.id === featureID)
-			.forEach(f => f.data.value = value);
+			.forEach(f => f.data.value = (min === undefined) ? f.data.value + delta : Math.max(f.data.value + delta, min));
 	});
 	// As the Resources drawer does it: the gain is claimed by its position, as several can share a tag
 	const gainResource = (featureID: string, gainIndex: number, value: number) => change(copy => {
@@ -194,8 +219,8 @@ export const HeroHeaderPanel = (props: Props) => {
 			.filter(g => g.frequency !== ResourceGainFrequency.AtWill)
 			.forEach(g => g.used = true);
 	});
-	const setSurges = (value: number) => change(copy => {
-		copy.state.surges = Math.max(value, 0);
+	const stepSurges = (delta: number) => change(copy => {
+		copy.state.surges = Math.max(copy.state.surges + delta, 0);
 	});
 	const gainSurges = (tag: string, value: number) => change(copy => {
 		copy.state.surges += value;
@@ -211,13 +236,149 @@ export const HeroHeaderPanel = (props: Props) => {
 	const startRound = () => change(copy => HeroLogic.resetGains(copy, ResourceGainFrequency.OncePerRound));
 	const roundGainsUsed = live && HeroLogic.getAllResourceGains(hero).some(g => g.used && (g.frequency === ResourceGainFrequency.OncePerRound));
 
+	// As Start Encounter and End Encounter in the Resources drawer
+	const startEncounter = () => change(copy => HeroLogic.startEncounter(copy));
+	const endEncounter = () => change(copy => HeroLogic.endEncounter(copy));
+	const heroicResourceName = heroicResources.find(hr => hr.type === 'heroic')?.name || 'Heroic Resource';
+
 	// #endregion
 
 	type Gain = { key: string, value: number | string, frequency: ResourceGainFrequency, trigger: string, condition?: string, description?: string, used?: boolean, onGain?: (value: number) => void };
 
+	// Which gains have been claimed, to know which have just been given back (by a new round, say): those relight one after another
+	const usedGains = [
+		...heroicResources.flatMap(hr => hr.gains.map((g, n) => g.used ? `${hr.id}-${n}` : '')),
+		...HeroLogic.getSurgeGains(hero).map(f => f.data.used ? `surges-${f.id}` : '')
+	].filter(key => key !== '').join('|');
+	const [ seenGains, setSeenGains ] = useState({ used: usedGains, relit: [] as string[] });
+	if (seenGains.used !== usedGains) {
+		const now = usedGains.split('|');
+		setSeenGains({ used: usedGains, relit: seenGains.used.split('|').filter(key => (key !== '') && !now.includes(key)) });
+	}
+
 	// The last gain that was rolled for, so that what was rolled can be shown for a moment where the gain is
 	const [ rolled, setRolled ] = useState<{ key: string, value: number } | null>(null);
 	const rolledTimer = useRef<number | undefined>(undefined);
+
+	const showRolled = (key: string, value: number) => {
+		setRolled({ key: key, value: value });
+		window.clearTimeout(rolledTimer.current);
+		rolledTimer.current = window.setTimeout(() => setRolled(null), 2500);
+	};
+
+	// A claimed gain is seen to go to its counter, and the counter shows what it did until the gain lands
+	const rootRef = useRef<HTMLDivElement>(null);
+	const [ arriving, setArriving ] = useState<Record<string, number>>({});
+	const findVital = (listKey: string) => Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-vital]') || []).find(e => e.getAttribute('data-vital') === listKey) || null;
+	const makeGain = (listKey: string, gain: Gain, value: number) => {
+		if (!gain.onGain) {
+			return;
+		}
+
+		const section = findVital(listKey);
+		const pill = Array.from(section?.querySelectorAll<HTMLElement>('[data-gain]') || []).find(e => e.getAttribute('data-gain') === gain.key) || null;
+		const counter = section?.querySelector<HTMLElement>('.value-stepper .resource-value') || null;
+		const before = (listKey === 'surges') ? hero.state.surges : heroicResources.find(hr => hr.id === listKey)?.value;
+		const wait = sendGain(pill, counter, `${value < 0 ? '' : '+'}${value}`, value, listKey === 'surges' ? 'surge' : 'resource');
+		if ((wait > 0) && (before !== undefined)) {
+			setArriving(a => ({ ...a, [listKey]: (listKey in a) ? a[listKey] : before }));
+			window.setTimeout(() => {
+				setArriving(a => {
+					const copy = { ...a };
+					delete copy[listKey];
+					return copy;
+				});
+			}, wait);
+		}
+		gain.onGain(value);
+	};
+
+	// What's spent is seen to leave its counter, toward the hero's abilities if they're in view
+	const levels = [ hero.id, ...heroicResources.map(hr => `${hr.id}:${hr.value}`), `surges:${hero.state.surges}` ].join('|');
+	const seenLevels = useRef(levels);
+	useEffect(() => {
+		const before = seenLevels.current.split('|');
+		const now = levels.split('|');
+		seenLevels.current = levels;
+		if (before[0] !== now[0]) {
+			return;
+		}
+
+		const was = new Map(before.slice(1).map(text => [ text.substring(0, text.lastIndexOf(':')), parseInt(text.substring(text.lastIndexOf(':') + 1)) ]));
+		now.slice(1).forEach(text => {
+			const key = text.substring(0, text.lastIndexOf(':'));
+			const value = parseInt(text.substring(text.lastIndexOf(':') + 1));
+			const old = was.get(key);
+			if ((old !== undefined) && (value < old)) {
+				const section = findVital(key);
+				const from = section?.querySelector<HTMLElement>('.resource-tokens-end') || section?.querySelector<HTMLElement>('.value-stepper .resource-value') || null;
+				sendSpent(from, document.querySelector('.abilities-grid, .abilities-list'), old - value, key === 'surges' ? 'surge' : 'resource');
+			}
+		});
+	}, [ levels ]);
+
+	// At a respite, Victories are turned into XP, and are seen to go to it. Until they do, both numbers stay as they were
+	const [ seenXP, setSeenXP ] = useState({ id: hero.id, victories: hero.state.victories, xp: hero.state.xp });
+	const [ pour, setPour ] = useState<{ id: number, amount: number, victories: number | null, xp: number | null }>({ id: 0, amount: 0, victories: null, xp: null });
+	if ((seenXP.id !== hero.id) || (seenXP.victories !== hero.state.victories) || (seenXP.xp !== hero.state.xp)) {
+		setSeenXP({ id: hero.id, victories: hero.state.victories, xp: hero.state.xp });
+		const poured = (seenXP.id === hero.id) && (hero.state.victories === 0) && (seenXP.victories > 0) && (hero.state.xp - seenXP.xp === seenXP.victories);
+		setPour(poured ? { id: pour.id + 1, amount: seenXP.victories, victories: seenXP.victories, xp: seenXP.xp } : { ...pour, victories: null, xp: null });
+	}
+	useEffect(() => {
+		if (pour.id === 0) {
+			return;
+		}
+
+		const getNumber = (key: string) => rootRef.current?.querySelector(`[data-cell="${key}"] .cell-number`) || null;
+		let landing: number | undefined;
+		// At full, Stamina and Recoveries come back first
+		const leaving = window.setTimeout(() => {
+			const wait = sendPoured(getNumber('victories'), getNumber('xp'), pour.amount);
+			setPour(p => ({ ...p, victories: null }));
+			landing = window.setTimeout(() => setPour(p => ({ ...p, xp: null })), wait);
+		}, getMotion() === 'full' ? 800 : 0);
+		return () => {
+			window.clearTimeout(leaving);
+			window.clearTimeout(landing);
+		};
+	}, [ pour.id, pour.amount ]);
+
+	// The dice being thrown for a gain, with 3D dice on. They stay where they land until the next throw, or the next press
+	const [ thrown, setThrown ] = useState<{ listKey: string, key: string, dice: DieResult[], extra: number, settled: boolean } | null>(null);
+	// The hero may have changed while the dice were in the air, so the gain is made with the hero as they are when the dice land
+	const onThrownSettledRef = useRef<(values: number[]) => void>(() => undefined);
+	useEffect(() => {
+		onThrownSettledRef.current = values => {
+			if (!thrown || thrown.settled) {
+				return;
+			}
+
+			const gains = (thrown.listKey === 'surges') ? getSurgeGains() : heroicResources.filter(hr => hr.id === thrown.listKey).flatMap(getResourceGains);
+			const gain = gains.find(g => g.key === thrown.key);
+			const value = values.reduce((sum, v) => sum + v, 0) + thrown.extra;
+			setThrown({ ...thrown, settled: true });
+			if (gain && gain.onGain) {
+				makeGain(thrown.listKey, gain, value);
+				showRolled(`${thrown.listKey}-${thrown.key}`, value);
+			}
+		};
+	});
+
+	// If the sheet goes while the dice are in the air, the gain is made there and then: what they'll come to was decided when they were thrown
+	const thrownRef = useRef(thrown);
+	useEffect(() => {
+		thrownRef.current = thrown;
+	});
+	useEffect(() => {
+		return () => {
+			const last = thrownRef.current;
+			if (last && !last.settled) {
+				onThrownSettledRef.current(last.dice.map(d => d.value));
+				window.clearTimeout(rolledTimer.current);
+			}
+		};
+	}, []);
 
 	// A gain is an amount ('2') or dice ('1d3'): dice are rolled here and now
 	const claimGain = (listKey: string, gain: Gain) => {
@@ -228,13 +389,28 @@ export const HeroHeaderPanel = (props: Props) => {
 		const text = `${gain.value}`;
 		const dice = /^\s*(\d+)d(\d+)\s*(?:\+\s*(\d+))?\s*$/.exec(text);
 		if (dice) {
-			const value = Random.dieRoll(parseInt(dice[1]), parseInt(dice[2])) + parseInt(dice[3] || '0');
-			gain.onGain(value);
-			setRolled({ key: `${listKey}-${gain.key}`, value: value });
-			window.clearTimeout(rolledTimer.current);
-			rolledTimer.current = window.setTimeout(() => setRolled(null), 2500);
+			const count = parseInt(dice[1]);
+			const sides = parseInt(dice[2]);
+			const extra = parseInt(dice[3] || '0');
+			const type = RollLogic.getDieType(sides);
+			if (options.show3DDice && type && (count <= MAX_DICE_THROWN)) {
+				// With 3D dice, the dice are thrown across the sheet, and the gain is made when they come to rest
+				if (!thrown || thrown.settled) {
+					setThrown({
+						listKey: listKey,
+						key: gain.key,
+						dice: Array.from({ length: count }, () => ({ type: type, value: Random.die(sides) })),
+						extra: extra,
+						settled: false
+					});
+				}
+			} else {
+				const value = Random.dieRoll(count, sides) + extra;
+				makeGain(listKey, gain, value);
+				showRolled(`${listKey}-${gain.key}`, value);
+			}
 		} else if (/^\s*[+-]?\s*\d+\s*$/.test(text)) {
-			gain.onGain(parseInt(text));
+			makeGain(listKey, gain, parseInt(text));
 		}
 	};
 
@@ -267,10 +443,12 @@ export const HeroHeaderPanel = (props: Props) => {
 			<div className='gains-list'>
 				{
 					gains.map(g => {
+						const relit = seenGains.relit.indexOf(`${listKey}-${g.key}`);
 						const wasRolled = rolled && (rolled.key === `${listKey}-${g.key}`) ? rolled.value : null;
+						const inTheAir = !!thrown && !thrown.settled && (thrown.listKey === listKey) && (thrown.key === g.key);
 						const amount = <>+{g.value} {g.frequency !== ResourceGainFrequency.AtWill ? g.frequency : null}</>;
 						return (
-							<div key={g.key} className={g.used ? 'gain used' : 'gain'}>
+							<div key={g.key} className={g.used ? 'gain used' : (relit >= 0) ? 'gain relit' : 'gain'} style={relit >= 0 ? { '--gain-order': relit } as CSSProperties : undefined}>
 								<div className='gain-trigger'>
 									{g.trigger}
 									{g.condition ? <span className='gain-condition'> {g.condition}</span> : null}
@@ -282,14 +460,17 @@ export const HeroHeaderPanel = (props: Props) => {
 										<button
 											type='button'
 											className={wasRolled !== null ? 'pill gain-button rolled' : 'pill gain-button'}
-											disabled={!!g.used && (wasRolled === null)}
+											// While its dice are in the air it isn't disabled outright, as that would take the keyboard's focus from it; a press does nothing
+											disabled={!!g.used && (wasRolled === null) && !inTheAir}
+											aria-disabled={inTheAir || undefined}
 											title={g.used ? 'Already gained' : `Gain ${g.value}`}
+											data-gain={g.key}
 											onClick={e => {
 												e.stopPropagation();
 												claimGain(listKey, g);
 											}}
 										>
-											{wasRolled !== null ? `Rolled ${wasRolled}` : amount}
+											{wasRolled !== null ? `Rolled ${wasRolled}` : inTheAir ? 'Rolling' : amount}
 										</button>
 										:
 										<Pill>{amount}</Pill>
@@ -303,12 +484,12 @@ export const HeroHeaderPanel = (props: Props) => {
 	};
 
 	// A number with a button either side of it
-	const getStepper = (name: string, value: number, onSet: (value: number) => void, min?: number) => {
+	const getStepper = (name: string, value: number, onStep: (delta: number) => void, min?: number, shown: number = value) => {
 		return (
 			<div className='value-stepper' onClick={e => e.stopPropagation()}>
-				<Button type='text' size='small' icon={<MinusOutlined />} aria-label={`1 less ${name}`} disabled={(min !== undefined) && (value <= min)} onClick={() => onSet(value - 1)} />
-				<div className={value < 0 ? 'resource-value warning' : 'resource-value'} aria-live='polite'>{value}</div>
-				<Button type='text' size='small' icon={<PlusOutlined />} aria-label={`1 more ${name}`} onClick={() => onSet(value + 1)} />
+				<Button type='text' size='small' icon={<MinusOutlined />} aria-label={`1 less ${name}`} disabled={(min !== undefined) && (value <= min)} onClick={() => onStep(-1)} />
+				<div className={shown < 0 ? 'resource-value warning' : 'resource-value'} aria-live='polite'><BumpingValue value={shown} /></div>
+				<Button type='text' size='small' icon={<PlusOutlined />} aria-label={`1 more ${name}`} onClick={() => onStep(1)} />
 			</div>
 		);
 	};
@@ -330,6 +511,7 @@ export const HeroHeaderPanel = (props: Props) => {
 
 		return (
 			<div className={live ? 'header-gauge live' : 'header-gauge'} onClick={live ? undefined : showVitals}>
+				{thrown ? <DiceThrow dice={thrown.dice} onSettled={values => onThrownSettledRef.current(values)} /> : null}
 				{
 					// The state (winded, dying) is named by the gauge itself.
 					// In the right-hand sidebar the conditions are set out in full just under the gauge, so they aren't named here as well
@@ -357,15 +539,59 @@ export const HeroHeaderPanel = (props: Props) => {
 					staminaControls={live ? <StaminaControls compact={true} onTakeDamage={takeDamage} onHeal={heal} onAddTemp={addTemp} /> : undefined}
 					recoveriesControls={
 						live ?
-							<Button
-								block={true}
-								className='spend-recovery'
-								disabled={(hero.state.staminaDamage === 0) || (recoveriesLeft === 0)}
-								onClick={spendRecovery}
-							>
-								Spend a Recovery
-								<span className='subtext'>+{Math.min(recoveryValue, hero.state.staminaDamage)} Stamina</span>
-							</Button>
+							<Space.Compact block={true} className='recovery-controls'>
+								<Button
+									className='spend-recovery'
+									disabled={(hero.state.staminaDamage === 0) || (recoveriesLeft === 0)}
+									onClick={spendRecovery}
+								>
+									Spend a Recovery
+									{
+										// What would actually be regained; nothing is said when that's nothing
+										Math.min(recoveryValue, hero.state.staminaDamage) > 0 ?
+											<span className='subtext'>+{Math.min(recoveryValue, hero.state.staminaDamage)} Stamina</span>
+											: null
+									}
+								</Button>
+								<Dropdown
+									trigger={[ 'click' ]}
+									placement='bottomRight'
+									rootClassName='header-panel-encounter-menu'
+									menu={{
+										items: [
+											{
+												key: 'spend-only',
+												disabled: recoveriesLeft === 0,
+												label: (
+													<div className='encounter-action'>
+														Spend a Recovery
+														<span className='subtext'>Without regaining Stamina</span>
+													</div>
+												)
+											},
+											{
+												key: 'regain',
+												disabled: hero.state.recoveriesUsed === 0,
+												label: (
+													<div className='encounter-action'>
+														Regain a Recovery
+														<span className='subtext'>+1 Recovery</span>
+													</div>
+												)
+											}
+										],
+										onClick: e => {
+											if (e.key === 'spend-only') {
+												spendRecoveryOnly();
+											} else {
+												regainRecovery();
+											}
+										}
+									}}
+								>
+									<Button icon={<DownOutlined />} aria-label='Recovery actions' title='Recovery actions' />
+								</Dropdown>
+							</Space.Compact>
 							: undefined
 					}
 				/>
@@ -391,9 +617,12 @@ export const HeroHeaderPanel = (props: Props) => {
 								style={{ margin: 'unset' }}
 								extra={
 									live ?
-										getStepper(hr.name, hr.value, value => setResource(hr.id, value), hr.canBeNegative ? undefined : 0)
+										<div className='token-counter'>
+											<ResourceTokens kind='resource' count={arriving[hr.id] ?? hr.value} />
+											{getStepper(hr.name, hr.value, delta => stepResource(hr.id, delta, hr.canBeNegative ? undefined : 0), hr.canBeNegative ? undefined : 0, arriving[hr.id])}
+										</div>
 										:
-										<div className={hr.value < 0 ? 'resource-value warning' : 'resource-value'}>{hr.value}</div>
+										<div className={hr.value < 0 ? 'resource-value warning' : 'resource-value'}><BumpingValue value={hr.value} /></div>
 								}
 							>
 								{hr.name}
@@ -406,7 +635,7 @@ export const HeroHeaderPanel = (props: Props) => {
 					// Surges change as often as the heroic resource does, so where they can be changed they're set out the same way
 					live ?
 						<div className='gauge-resource' data-vital='surges'>
-							<HeaderText style={{ margin: 'unset' }} extra={getStepper('surge', hero.state.surges, setSurges, 0)}>
+							<HeaderText style={{ margin: 'unset' }} extra={<div className='token-counter'><ResourceTokens kind='surge' count={arriving['surges'] ?? hero.state.surges} />{getStepper('surge', hero.state.surges, stepSurges, 0, arriving['surges'])}</div>}>
 								Surges
 							</HeaderText>
 							{getSurgeGains().length > 0 ? getGainList('surges', getSurgeGains()) : null}
@@ -414,12 +643,50 @@ export const HeroHeaderPanel = (props: Props) => {
 						: null
 				}
 				{
-					// Gains claimed here stay claimed until the round is over, so the round is ended here too
-					live && HeroLogic.getAllResourceGains(hero).some(g => g.frequency === ResourceGainFrequency.OncePerRound) ?
-						<Button block={true} className='new-round' disabled={!roundGainsUsed} onClick={startRound}>
-							New Round
-							<span className='subtext'>Reset per-round gains</span>
-						</Button>
+					// Gains claimed here stay claimed until the round is over, so the round is ended here too; the encounter is started and ended from the menu beside it
+					live ?
+						<Space.Compact block={true} className='round-controls'>
+							<Button className='new-round' disabled={!roundGainsUsed} onClick={startRound}>
+								New Round
+								<span className='subtext'>Reset per-round gains</span>
+							</Button>
+							<Dropdown
+								trigger={[ 'click' ]}
+								placement='bottomRight'
+								rootClassName='header-panel-encounter-menu'
+								menu={{
+									items: [
+										{
+											key: 'start-encounter',
+											label: (
+												<div className='encounter-action'>
+													Start Encounter
+													<span className='subtext'>Victories to {heroicResourceName}</span>
+												</div>
+											)
+										},
+										{
+											key: 'end-encounter',
+											label: (
+												<div className='encounter-action'>
+													End Encounter
+													<span className='subtext'>+1 Victory</span>
+												</div>
+											)
+										}
+									],
+									onClick: e => {
+										if (e.key === 'start-encounter') {
+											startEncounter();
+										} else {
+											endEncounter();
+										}
+									}
+								}}
+							>
+								<Button icon={<DownOutlined />} aria-label='Encounter actions' title='Encounter actions' />
+							</Dropdown>
+						</Space.Compact>
 						: null
 				}
 			</div>
@@ -456,7 +723,7 @@ export const HeroHeaderPanel = (props: Props) => {
 							<div className='vitals-cell'>
 								<div className='cell-label'>Stamina</div>
 								<div className='cell-value'>
-									{stamina}<span className='cell-suffix'>/ {staminaMax}</span>
+									<CountingNumber value={stamina} /><span className='cell-suffix'>/ {staminaMax}</span>
 									{staminaTemp > 0 ? <span className='cell-suffix temp'>+{staminaTemp}</span> : null}
 								</div>
 							</div>
@@ -474,7 +741,7 @@ export const HeroHeaderPanel = (props: Props) => {
 						heroicResources.filter(hr => inStrip(hr.id)).map(hr => (
 							<div key={hr.id} className={hr.value < 0 ? 'vitals-cell resource warning' : 'vitals-cell resource'} title={hr.name}>
 								<div className='cell-label'><span className='label-text'>{hr.name}</span></div>
-								<div className='cell-value'>{hr.value}</div>
+								<div className='cell-value'><BumpingValue value={hr.value} /></div>
 							</div>
 						))
 					}
@@ -483,7 +750,7 @@ export const HeroHeaderPanel = (props: Props) => {
 						props.summaryOf && props.summaryOf.includes('surges') ?
 							<div className='vitals-cell'>
 								<div className='cell-label'>Surges</div>
-								<div className='cell-value'>{hero.state.surges}</div>
+								<div className='cell-value'><BumpingValue value={hero.state.surges} /></div>
 							</div>
 							: null
 					}
@@ -517,11 +784,11 @@ export const HeroHeaderPanel = (props: Props) => {
 
 	const resources: Cell[] = [
 		{ key: 'surges', label: 'Surges', value: hero.state.surges },
-		{ key: 'victories', label: 'Victories', short: 'Vict', value: hero.state.victories },
+		{ key: 'victories', label: 'Victories', short: 'Vict', value: pour.victories ?? hero.state.victories },
 		{
 			key: 'xp',
 			label: 'XP',
-			value: hero.state.xp,
+			value: pour.xp ?? hero.state.xp,
 			suffix: HeroLogic.canLevelUp(hero, options) ? <ArrowUpOutlined /> : undefined,
 			title: HeroLogic.canLevelUp(hero, options) ? 'XP: this hero can level up' : 'XP'
 		},
@@ -550,6 +817,17 @@ export const HeroHeaderPanel = (props: Props) => {
 		{ key: 'save', label: 'Save', value: HeroLogic.getSaveThreshold(hero), suffix: saveBonus ? `+${saveBonus}` : '+' }
 	];
 
+	// When the hero goes up a level, the numbers that are better for it are picked out in turn
+	const levelUps = useLevelUps(hero);
+	const numbers = [ ...characteristics, ...statistics ].map(c => ({ key: c.key, value: typeof c.value === 'number' ? c.value : 0 }));
+	const [ seenNumbers, setSeenNumbers ] = useState({ levelUps: levelUps, numbers: numbers, raised: [] as string[] });
+	if ((seenNumbers.levelUps !== levelUps) || numbers.some((n, i) => n.value !== seenNumbers.numbers[i].value)) {
+		// A saving throw needs its number or higher, so there less is better
+		const raised = numbers.filter((n, i) => n.key === 'save' ? n.value < seenNumbers.numbers[i].value : n.value > seenNumbers.numbers[i].value).map(n => n.key);
+		setSeenNumbers({ levelUps: levelUps, numbers: numbers, raised: seenNumbers.levelUps !== levelUps ? raised : seenNumbers.raised });
+	}
+	const getRaisedMark = (order: number) => (levelUps > 0) && (order >= 0) ? <span key={`raised-${levelUps}`} className='raised-mark' style={{ '--raised-order': order } as CSSProperties} aria-hidden={true} /> : null;
+
 	const getCell = (cell: Cell) => {
 		const content = (
 			<>
@@ -559,7 +837,7 @@ export const HeroHeaderPanel = (props: Props) => {
 				</div>
 				<div className='cell-value'>
 					<span className='cell-prefix'>{cell.prefix}</span>
-					<span>{cell.value}</span>
+					<span className='cell-number'>{typeof cell.value === 'number' ? <CountingNumber key={hero.id} value={cell.value} /> : cell.value}</span>
 					<span className='cell-suffix'>{cell.suffix}</span>
 				</div>
 			</>
@@ -570,7 +848,8 @@ export const HeroHeaderPanel = (props: Props) => {
 
 		// A cell sets its label by its own width, so the box that's measured can't be the one that's laid out by its content
 		return (
-			<div key={cell.key} className='header-cell-slot'>
+			<div key={cell.key} className='header-cell-slot' data-cell={cell.key}>
+				{getRaisedMark(seenNumbers.raised.indexOf(cell.key))}
 				{
 					cell.onClick ?
 						<button type='button' className={`${className} clickable`} title={title} onClick={cell.onClick}>{content}</button>
@@ -637,7 +916,7 @@ export const HeroHeaderPanel = (props: Props) => {
 			<HeroToken hero={hero} size={props.mode === 'rail' ? 34 : 28} />
 			<div className='identity-text'>
 				<div className='hero-name' title={hero.name || undefined}>{hero.name || 'Unnamed Hero'}</div>
-				{description ? <div className='hero-identity' title={description}>{description}</div> : null}
+				{description ? <div key={levelUps} className={levelUps > 0 ? 'hero-identity raised' : 'hero-identity'} title={description}>{description}</div> : null}
 			</div>
 		</>
 	);
@@ -681,7 +960,7 @@ export const HeroHeaderPanel = (props: Props) => {
 	const showVitalsPart = props.part !== 'identity';
 
 	return (
-		<div className={`hero-header-panel ${props.mode}`}>
+		<div className={`hero-header-panel ${props.mode}`} ref={rootRef}>
 			<div className='header-top' ref={topRef}>
 				{
 					showIdentity ?
